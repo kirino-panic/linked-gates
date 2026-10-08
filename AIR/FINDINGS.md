@@ -1,5 +1,7 @@
 # Findings (macOS 27.0 / 26A428)
 
+> **"The brief"** in this log means the original task brief that started the project (an exploration spike with three hard requirements: exact ISRCs, real-time play-time tracking, correct repeat handling). It was removed from the tree; it is preserved in git history: `git show 76a0612:BRIEF.md`.
+
 ## Environment
 - mediaremote-adapter (upstream, built with clang, arm64): `test` exits 0 → works on macOS 27.
 - Adapter `stream` reports **all** apps' now-playing (seen: Spotify, Safari/WebKit). Must filter `bundleIdentifier == "com.apple.Music"`.

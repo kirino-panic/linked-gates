@@ -2,7 +2,7 @@ import Foundation
 
 /// Pure listen-tracking state machine. Feed it `PlaybackEvent`s in time order; it returns outputs.
 ///
-/// Rules (see BRIEF.md / FINDINGS.md):
+/// Rules (see docs/ARCHITECTURE.md and FINDINGS.md):
 /// - Only observed time at rate > 0 accumulates, and only across observation gaps ≤ `maxObservationGap`.
 /// - `playingNow` fires when audio actually starts (first rate > 0), not on track change.
 /// - `listen` fires once per play instance when played time reaches min(duration/2, 240s).

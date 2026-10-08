@@ -1,4 +1,7 @@
 # Decision log
+
+> **"The brief"** in these records means the original task brief that started the project (an exploration spike with three hard requirements: exact ISRCs, real-time play-time tracking, correct repeat handling). It was removed from the tree; it is preserved in git history: `git show 76a0612:BRIEF.md`.
+
 Short records of choices that shape the code, with the reason. Evidence for most of them is in [FINDINGS.md](../FINDINGS.md). Dates are when the decision was made.
 
 | # | Decision | Why |
