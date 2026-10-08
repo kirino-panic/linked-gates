@@ -26,6 +26,16 @@ public struct PlayCountItem: Equatable, Codable, Sendable {
         self.durationSeconds = durationSeconds; self.playCount = playCount; self.lastPlayed = lastPlayed
     }
 
+    /// From a media-library row. `storeID` is `playbackStoreID`, the exact catalog ID when present ("0" or empty when the song has none);
+    /// `persistentID` is the device-local library ID. A zero duration means unknown.
+    public init(storeID: String, persistentID: String, title: String, artist: String?, album: String?, durationSeconds: Double?,
+                playCount: Int, lastPlayed: Date?) {
+        let hasStore = !storeID.isEmpty && storeID != "0"
+        self.init(catalogID: hasStore ? storeID : nil, libraryID: persistentID.isEmpty || persistentID == "0" ? nil : persistentID,
+                  title: title, artist: artist, album: album, durationSeconds: (durationSeconds ?? 0) > 0 ? durationSeconds : nil,
+                  playCount: playCount, lastPlayed: lastPlayed)
+    }
+
     /// Stable across snapshots. Prefers the catalog ID (exact, shared between devices) over the device-local library ID.
     public var key: String? { catalogID.map { "catalog:\($0)" } ?? libraryID.map { "local:\($0)" } }
 }

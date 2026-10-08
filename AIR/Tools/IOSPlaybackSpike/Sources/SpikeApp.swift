@@ -33,6 +33,10 @@ struct SpikeView: View {
                 Button("Raw JSON lookup") { spike.rawLookup(idList) }
                 Button("Play counts") { spike.playCounts(reason: "manual", extra: idList) }
             }.font(.caption).buttonStyle(.bordered)
+            HStack {
+                Button("Catch-up (dry run)") { Task { await spike.catchUpDryRun() } }
+                Button("Reset catch-up baseline") { spike.resetCatchUpBaseline() }
+            }.font(.caption).buttonStyle(.bordered)
             Button("Snapshot now") { spike.snapshot(reason: "manual") }
             Text("\(spike.lineCount) lines · \(spike.fileName)").font(.caption).foregroundStyle(.secondary)
             ScrollView {

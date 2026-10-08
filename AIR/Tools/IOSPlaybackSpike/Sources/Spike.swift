@@ -8,7 +8,7 @@ import UIKit
 /// and MusicKit's `SystemMusicPlayer` (entry/item and play parameters), so we learn which one exposes the exact catalog ID for library plays.
 @MainActor @Observable
 final class Spike {
-    var status = "starting"
+    var status = "starting"   // internal (not private) so extensions in other files can set it
     var recent: [String] = []
     var lineCount = 0
 

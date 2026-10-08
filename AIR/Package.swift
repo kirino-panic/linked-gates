@@ -26,7 +26,7 @@ let package = Package(
         .executableTarget(name: "ui-preview", dependencies: ["MelodiniqUI", "MelodiniqCore", "Tracker", "Pipeline"], path: "Sources/ui-preview"),
         .target(name: "AdapterSource", dependencies: ["Tracker", "MelodiniqCore", "MelodiniqStrings"], path: "Sources/AdapterSource"),
         // iOS only (MediaPlayer); compiles to nothing on macOS so `swift build` stays green.
-        .target(name: "SystemPlayerSource", dependencies: ["Tracker", "MelodiniqCore", "MelodiniqStrings"], path: "Sources/SystemPlayerSource"),
+        .target(name: "SystemPlayerSource", dependencies: ["Tracker", "MelodiniqCore", "MelodiniqStrings", "Pipeline"], path: "Sources/SystemPlayerSource"),
         .testTarget(name: "MelodiniqCoreTests", dependencies: ["MelodiniqCore", "AdapterSource", "Tracker", "Pipeline", "ISRCResolver", "MusicUser"], path: "Tests/MelodiniqCoreTests"),
         .executableTarget(name: "spike-logger", path: "Sources/spike-logger"),
         .target(name: "Tracker", path: "Sources/Tracker"),

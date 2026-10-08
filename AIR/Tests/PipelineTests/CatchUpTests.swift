@@ -137,6 +137,34 @@ final class CatchUpPlannerTests: XCTestCase {
     }
 }
 
+final class PlayCountItemMappingTests: XCTestCase {
+    func testAStoreIDBecomesTheCatalogIDAndZeroOrEmptyDoesNot() {
+        XCTAssertEqual(PlayCountItem(storeID: "1625679281", persistentID: "77", title: "Song H", artist: nil, album: nil, durationSeconds: 35, playCount: 1, lastPlayed: nil).catalogID, "1625679281")
+        for none in ["0", ""] {
+            let i = PlayCountItem(storeID: none, persistentID: "77", title: "Mine", artist: nil, album: nil, durationSeconds: 35, playCount: 1, lastPlayed: nil)
+            XCTAssertNil(i.catalogID, "'\(none)' is not a catalog ID")
+            XCTAssertEqual(i.libraryID, "77")
+            XCTAssertEqual(i.key, "local:77")
+        }
+    }
+
+    func testAZeroDurationIsUnknownNotZero() {
+        XCTAssertNil(PlayCountItem(storeID: "1", persistentID: "1", title: "t", artist: nil, album: nil, durationSeconds: 0, playCount: 0, lastPlayed: nil).durationSeconds)
+    }
+
+    func testTheSnapshotRoundTripsThroughJSONForTheBaselineStore() throws {
+        let s = snap(5, item(count: 3, lastPlayed: at(2)), item(id: "2", lib: nil, title: "B", duration: nil, count: 0, lastPlayed: nil))
+        XCTAssertEqual(try JSONDecoder().decode(PlayCountSnapshot.self, from: JSONEncoder().encode(s)), s)
+    }
+
+    func testAnItemWithNoPlaysYetIsStillInTheBaselineSoItsFirstPlayIsSeen() {
+        // A song at count 0 must be in the baseline, or its first play looks like "new to the library" and is ignored.
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 0, lastPlayed: nil)),
+                                       current: snap(1000, item(count: 1, lastPlayed: at(900))), live: [])
+        XCTAssertEqual(plan.candidates.count, 1)
+    }
+}
+
 // MARK: pipeline integration
 
 private final class StubResolver: TrackResolving {
