@@ -108,15 +108,15 @@ Make the **ListenBrainz server the coordination point**, and add machinery only 
 - **Deterministic estimated times** (6.1 item 3), so even a rare double submission is the same listen.
 - **Catch-up is opt-in**, flagged on the server (6.1 item 2), with a cap and an expiry on held candidates.
 - **Keep from §1:** uuid, origin device, provenance and timing in the queue. They are cheap, every variant needs them, and the existing queue should be migrated early.
-- **CloudKit becomes a later phase**, built only if, after the steps below, we measure real duplicates, repeated resolution cost, or a need for a cross-device history view. First verify CloudKit under Developer ID, and disclose the capability (rule 9).
+- **CloudKit stays in scope (owner, 2026-10-07)** for cross-platform history, cross-device claims and shared caches. It is sequenced after the identity fields and a Developer ID feasibility check, not dropped. Disclose the capability (rule 9).
 
 ### 6.3 Proposed order
 - **A.** Identity fields and the server-visible marking in `Pipeline` (on the Mac). In parallel, the iOS device spike (§5 step 0).
 - **B.** The iOS live source and shell ([PORTABILITY.md](PORTABILITY.md) §3–§6), a personal/ad-hoc build first (keep-alive decision, PORTABILITY §7.2).
 - **C.** Catch-up: opt-in, designated device, server dedup. Mac first, then iOS.
-- **D.** Measure. Only then decide on CloudKit.
+- **D.** CloudKit (owner-confirmed): first the Developer ID feasibility check and the schema, then claims, history and shared caches, tested with a fake store before a real two-device round trip. Measure duplicates and crawl cost to tune it, not to decide whether to build it.
 
-Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS app, and step 3 (CloudKit) becomes D.
+Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS app, and step 3 (CloudKit) becomes D, but run its Developer ID feasibility check early (alongside A), because a failure there changes the design.
 
 ## 7. Owner direction and endpoint findings (2026-10-07)
 - **Collision metadata (owner idea):** feasible only at first submission. ListenBrainz has no edit endpoint. The owner's endpoint is Multi-Scrobbler: it keeps custom `additional_info` keys but does not forward them, and offers no way to read listens back (FINDINGS). So §6.2 "dedup against the server" is withdrawn.
@@ -125,6 +125,7 @@ Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS a
 - Whether Multi-Scrobbler de-duplicates identical `(track, listened_at)` is UNKNOWN; test with a deliberate duplicate submission before relying on it.
 
 ## Open questions
+- CloudKit on a Developer ID–signed Mac build is the largest unknown: check it first. Fallback if it cannot work: the Mac syncs through a Mac App Store build, or the Mac stays local and the iPhone is the only claim authority.
 - Recently-played depth and latency (catch-up frequency depends on them).
 - CloudKit with Developer ID distribution.
 - Does the owner's ListenBrainz-compatible server support deleting a listen (for "exact replaces estimate")?
