@@ -75,6 +75,7 @@ shipped text at the time they copied it**: untouched stale copies of text you've
 - One-time notarization credentials (kept in the Keychain, never in the repo): `xcrun notarytool store-credentials melodiniq-notary` (Apple ID, team ID, app-specific password).
   `SKIP_NOTARIZE=1` stops after the signature checks; `NOTARY_PROFILE=name` selects another profile.
 - First notarization of a new account can take a long time. Don't edit `release.sh` while it runs (zsh reads scripts incrementally).
+- The DMG is notarized and stapled but not code-signed (cloud-managed Developer ID leaves no local key to sign it with); the app inside passes Gatekeeper. For a signed DMG, create a Developer ID Application certificate with a local key in Xcode.
 - A dev build and a release build are different signing identities: the Keychain asks once for each ("Always Allow").
 
 ## Diagnostics
