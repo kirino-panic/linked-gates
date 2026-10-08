@@ -1,0 +1,245 @@
+import XCTest
+import Tracker
+@testable import Pipeline
+
+// docs/CROSS_DEVICE.md §2 and FINDINGS.md "Third spike run": library play-count diffs recover plays made while the app was suspended.
+
+private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+private func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
+
+private func item(id: String = "1625679281", lib: String? = "L1", title: String = "Song H", duration: Double? = 35, count: Int, lastPlayed: Date?) -> PlayCountItem {
+    PlayCountItem(catalogID: id, libraryID: lib, title: title, artist: "Artist C", album: "Album", durationSeconds: duration, playCount: count, lastPlayed: lastPlayed)
+}
+private func snap(_ takenAt: TimeInterval, _ items: PlayCountItem...) -> PlayCountSnapshot { PlayCountSnapshot(takenAt: at(takenAt), items: items) }
+private func live(_ id: String = "1625679281", start: TimeInterval) -> LiveListenFact {
+    LiveListenFact(track: TrackInfo(title: "Song H", artist: "Artist C", durationSeconds: 35, catalogID: id), listenedAt: at(start))
+}
+
+final class CatchUpPlannerTests: XCTestCase {
+    func testFirstSnapshotOnlySetsABaseline() {
+        let plan = CatchUpPlanner.plan(previous: nil, current: snap(1000, item(count: 4, lastPlayed: at(900))), live: [])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testSuspendedLoopsBecomeEstimatedCandidatesSpacedByDuration() {
+        // The spike run: count 4 -> 10, last play ended at +829.5 s into a track of 35.13 s. Here 35 s for round numbers.
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 10, lastPlayed: at(900))), live: [])
+        XCTAssertEqual(plan.candidates.count, 6)
+        // lastPlayed is when the last counted play ENDED; listened_at is when a play STARTED.
+        XCTAssertEqual(plan.candidates.map(\.listenedAt), (0..<6).map { at(900 - 35 - Double($0) * 35) }.reversed())
+        XCTAssertEqual(Set(plan.candidates.map(\.track.catalogID)), ["1625679281"])
+        XCTAssertTrue(plan.candidates.allSatisfy { $0.method == "play-count-diff" })
+    }
+
+    func testCandidateIdentityIsDeterministicSoARerunIsTheSameListen() {
+        let a = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))), current: snap(1000, item(count: 6, lastPlayed: at(900))), live: [])
+        let b = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))), current: snap(1000, item(count: 6, lastPlayed: at(900))), live: [])
+        XCTAssertEqual(a.candidates.map(\.uuid), b.candidates.map(\.uuid))
+        XCTAssertEqual(Set(a.candidates.map(\.uuid)).count, 2)
+    }
+
+    func testPlaysThatWereObservedLiveAreNotReconstructedAgain() {
+        // 3 plays counted; 2 of them were seen live and completed inside the window.
+        let prev = snap(0, item(count: 4, lastPlayed: at(-1000)))
+        let cur = snap(1000, item(count: 7, lastPlayed: at(900)))
+        let plan = CatchUpPlanner.plan(previous: prev, current: cur, live: [live(start: 300), live(start: 400)])
+        XCTAssertEqual(plan.candidates.count, 1)
+    }
+
+    func testAllLiveMeansNothingToReconstruct() {
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 6, lastPlayed: at(900))), live: [live(start: 800), live(start: 865)])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testLiveListenIsMatchedByLibraryIDToo() {
+        let l = LiveListenFact(track: TrackInfo(title: "Song H", durationSeconds: 35, libraryID: "L1"), listenedAt: at(300))
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 5, lastPlayed: at(335))), live: [l])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testALivePlayStillRunningAtTheSnapshotIsNotCountedYet() {
+        // Started at 990 (35 s long), so Apple has not counted it at 1000: it must not use up a count.
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 5, lastPlayed: at(900))), live: [live(start: 990)])
+        XCTAssertEqual(plan.candidates.count, 1)
+    }
+
+    func testCandidateOverlappingALiveListenIsDropped() {
+        // Count rose by 1 but, going by start + duration, the live play (started 970) had not finished by the snapshot at 1000, so the
+        // arithmetic does not use it up (it was paused, say). Its start is within one track length of the estimate (955): the same play.
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 5, lastPlayed: at(990))), live: [live(start: 970)])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testCountDroppingOrUnchangedProducesNothing() {
+        let prev = snap(0, item(count: 4, lastPlayed: at(-1000)))
+        XCTAssertTrue(CatchUpPlanner.plan(previous: prev, current: snap(1000, item(count: 4, lastPlayed: at(-1000))), live: []).candidates.isEmpty)
+        XCTAssertTrue(CatchUpPlanner.plan(previous: prev, current: snap(1000, item(count: 2, lastPlayed: at(900))), live: []).candidates.isEmpty)
+    }
+
+    func testIncreaseWithoutARecentPlayIsASyncArtifactAndIgnored() {
+        // Synced counts from another device can rise with a last-played date from before our window.
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 9, lastPlayed: at(-500))), live: [])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testItemsNewToTheLibrarySinceTheBaselineAreIgnored() {
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(id: "1", count: 1, lastPlayed: at(-5))),
+                                       current: snap(1000, item(id: "1", count: 1, lastPlayed: at(-5)), item(id: "2", lib: "L2", count: 3, lastPlayed: at(900))), live: [])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testWithoutADurationLoopsCannotBeSpacedSoTheItemIsSkipped() {
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(duration: nil, count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(duration: nil, count: 6, lastPlayed: at(900))), live: [])
+        XCTAssertTrue(plan.candidates.isEmpty)
+        XCTAssertEqual(plan.skipped.map(\.reason), [.noDuration])
+    }
+
+    func testAPlayInTheFutureIsRejected() {
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 5, lastPlayed: at(5000))), live: [])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testPlaysThatWouldHaveEndedBeforeTheWindowAreTrimmed() {
+        // The count claims 10 plays but only about six 35 s plays fit between the snapshots: the rest belong to an earlier window.
+        let plan = CatchUpPlanner.plan(previous: snap(800, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 14, lastPlayed: at(990))), live: [])
+        XCTAssertEqual(plan.candidates.count, 6)
+        XCTAssertEqual(plan.candidates.first?.listenedAt, at(780))
+    }
+
+    /// The third spike run (FINDINGS.md): "Song H", 35.133 s, count 4 -> 10 over a 233 s suspension. Times are seconds from the baseline snapshot.
+    /// The loops really started at -10.7, 24.4, 59.5, 94.6, 129.7 and 164.8; Apple's last-played date was only known to the second (199.2).
+    func testReplayOfTheRealSuspendedRepeatOneRun() {
+        let dur = 35.133
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(duration: dur, count: 4, lastPlayed: at(-4000))),
+                                       current: snap(233.2, item(duration: dur, count: 10, lastPlayed: at(199.2))), live: [])
+        let actual: [TimeInterval] = [-10.7, 24.4, 59.5, 94.6, 129.7, 164.8]
+        XCTAssertEqual(plan.candidates.count, 6)
+        for (c, truth) in zip(plan.candidates, actual) {
+            XCTAssertEqual(c.listenedAt.timeIntervalSince(t0), truth, accuracy: 1.5)
+        }
+    }
+
+    func testHugeJumpsAreCappedKeepingTheMostRecentPlays() {
+        var cfg = CatchUpConfig(); cfg.maxPerItem = 3
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                       current: snap(1000, item(count: 1004, lastPlayed: at(900))), live: [], config: cfg)
+        XCTAssertEqual(plan.candidates.map(\.listenedAt), [at(795), at(830), at(865)])
+        XCTAssertEqual(plan.skipped.map(\.reason), [.capped])
+    }
+}
+
+// MARK: pipeline integration
+
+private final class StubResolver: TrackResolving {
+    func resolve(_ track: TrackInfo, listenedAt: Date, now: Date) async -> Resolution { .resolved(catalogID: track.catalogID ?? "?", isrc: "ISRC") }
+}
+private final class CaptureSubmitter: Submitter, @unchecked Sendable {
+    private let lock = NSLock()
+    private var bodies: [[String: Any]] = []
+    var infos: [[String: Any]] { lock.lock(); defer { lock.unlock() }
+        return bodies.map { (($0["payload"] as! [[String: Any]])[0]["track_metadata"] as! [String: Any])["additional_info"] as! [String: Any] } }
+    var listenedAts: [Int] { lock.lock(); defer { lock.unlock() }; return bodies.map { (($0["payload"] as! [[String: Any]])[0]["listened_at"]) as! Int } }
+    func submit(kind: String, body: Data) async throws {
+        lock.lock(); bodies.append(try JSONSerialization.jsonObject(with: body) as! [String: Any]); lock.unlock()
+    }
+}
+private final class StubProvider: PlayCountProviding, @unchecked Sendable {
+    var current: PlayCountSnapshot
+    var failing = false
+    init(_ s: PlayCountSnapshot) { current = s }
+    func snapshot() async throws -> PlayCountSnapshot {
+        if failing { throw PipelineError.sqlite("provider down") }
+        return current
+    }
+}
+private final class Clock: @unchecked Sendable { var t = at(1000) }
+
+final class CatchUpPipelineTests: XCTestCase {
+    private func make(enabled: Bool = true) throws -> (ScrobblePipeline, CaptureSubmitter, StubProvider, Clock, PipelineStore) {
+        let store = try PipelineStore(path: ":memory:"), sub = CaptureSubmitter(), clock = Clock()
+        let p = ScrobblePipeline(config: PipelineConfig(), resolver: StubResolver(), submitter: sub, store: store, now: { clock.t })
+        return (p, sub, StubProvider(snap(0, item(count: 4, lastPlayed: at(-1000)))), clock, store)
+    }
+
+    func testFirstRunIsABaselineAndNeverBackfills() async throws {
+        let (p, _, provider, _, _) = try make()
+        let report = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        XCTAssertEqual(report.queued, 0)
+        XCTAssertTrue(report.baselineOnly)
+        let rows = try await p.recentListens()
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    func testDisabledDoesNothingAtAll() async throws {
+        let (p, _, provider, _, _) = try make()
+        let r1 = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: false))
+        XCTAssertEqual(r1.queued, 0)
+        // Because it never took a baseline, enabling later starts fresh instead of back-filling the disabled period.
+        provider.current = snap(1000, item(count: 9, lastPlayed: at(900)))
+        let r2 = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        XCTAssertTrue(r2.baselineOnly)
+    }
+
+    func testReconstructedListensAreQueuedFlaggedAndSubmittedAsEstimates() async throws {
+        let (p, sub, provider, clock, _) = try make()
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        provider.current = snap(1000, item(count: 6, lastPlayed: at(900)))
+        clock.t = at(1000)
+        let report = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        XCTAssertEqual(report.queued, 2)
+        let rows = try await p.recentListens()
+        XCTAssertEqual(Set(rows.map(\.provenance)), [.reconstructed])
+        XCTAssertEqual(Set(rows.map(\.timing)), [.estimated])
+        await p.processDue()
+        XCTAssertEqual(sub.listenedAts.sorted(), [Int(at(830).timeIntervalSince1970), Int(at(865).timeIntervalSince1970)])
+        XCTAssertEqual(Set(sub.infos.map { $0["melodiniq_provenance"] as? String }), ["reconstructed"])
+        XCTAssertEqual(Set(sub.infos.map { $0["melodiniq_timing_method"] as? String }), ["play-count-diff"])
+    }
+
+    func testRunningTheSameCatchUpTwiceQueuesEachListenOnce() async throws {
+        let (p, _, provider, clock, store) = try make()
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        provider.current = snap(1000, item(count: 6, lastPlayed: at(900)))
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        // Simulate a crash before the new baseline was saved: the old baseline comes back, the same diff is planned again.
+        try store.db.run("DELETE FROM catchup_snapshot")
+        provider.current = snap(0, item(count: 4, lastPlayed: at(-1000)))
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        provider.current = snap(1000, item(count: 6, lastPlayed: at(900)))
+        clock.t = at(1000)
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        let rows = try await p.recentListens()
+        XCTAssertEqual(rows.count, 2)
+    }
+
+    func testLivePlaysRecordedByThisDeviceAreSubtracted() async throws {
+        let (p, _, provider, clock, _) = try make()
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        try await p.enqueue(track: TrackInfo(title: "Song H", artist: "Artist C", durationSeconds: 35, catalogID: "1625679281"), listenedAt: at(300), played: 35)
+        provider.current = snap(1000, item(count: 6, lastPlayed: at(900)))
+        clock.t = at(1000)
+        let report = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        XCTAssertEqual(report.queued, 1)
+    }
+
+    func testAProviderFailureLeavesTheBaselineAlone() async throws {
+        let (p, _, provider, clock, _) = try make()
+        _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        provider.failing = true
+        do { _ = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true)); XCTFail("should throw") } catch {}
+        provider.failing = false
+        provider.current = snap(1000, item(count: 6, lastPlayed: at(900)))
+        clock.t = at(1000)
+        let report = try await p.catchUp(provider: provider, config: CatchUpConfig(enabled: true))
+        XCTAssertEqual(report.queued, 2)   // the earlier baseline survived the failed run
+    }
+}

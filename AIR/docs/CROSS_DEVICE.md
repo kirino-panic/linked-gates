@@ -132,6 +132,16 @@ Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS a
 - Not done yet: the `resolution` field and the `held`/`duplicate` states (nothing sets them until catch-up exists), and showing provenance/origin in the history UI (needs strings, a `ui-preview` render and a real-window check). `ListenRecord` already exposes the fields.
 - Existing server-side rows from before this change have no `melodiniq_*` keys; only new submissions are marked.
 
+## Step C, first slice as built (2026-10-07): play-count catch-up core
+Portable and tested; **not wired into the engine, the app or any provider yet**, so nothing reconstructs listens in the running app.
+- `Sources/Pipeline/CatchUp.swift`: `PlayCountSnapshot`/`PlayCountItem` (what a platform adapter reports for library songs), `PlayCountProviding` (the platform seam), the pure `CatchUpPlanner`, and `ScrobblePipeline.catchUp(provider:config:)`.
+- Rule: `unexplained = (count now − count before) − (live plays of that song that finished inside the window)`; those become `reconstructed`/`estimated` listens (method `play-count-diff`), the most recent first, spaced one track length apart back from `lastPlayedDate` (which is when the last counted play **ended**; a listen's time is its **start**).
+- Guards: the first snapshot is only a baseline (no backfill); disabled means no baseline either; a count that rose with no play inside the window (sync from another device), a count that fell, a song new to the library, a song with no duration, and a last-played date in the future are all skipped; at most `maxPerItem` (25) per song per run; plays that would have ended before the window are trimmed; a candidate that starts within one track length of a live listen of the same song is dropped.
+- Idempotent: a candidate's UUID is a hash of (song, estimated start second), the baseline moves only after queueing, and the queue ignores a repeated UUID, so an interrupted or repeated run queues each listen once.
+- Validated against the third spike run: replaying its real numbers gives start times within 1.5 s of when the loops actually began.
+- **Not built:** the platform providers (iOS `MPMediaQuery`; a Mac provider would use the iTunes library, whose play-count behaviour is unverified), the opt-in setting and designated-catch-up-device logic, recently-played corroboration, held/review state, scheduling (launch, wake, background refresh), and history UI for provenance.
+- Known limits: library songs only; a paused live play can land in the wrong window (the overlap rule covers the common case, not every one); Apple's rule for when a play counts is assumed to be "completed".
+
 ## Open questions
 - ~~CloudKit on a Developer ID–signed Mac build~~ **Verified 2026-10-07, see §8.** The fallbacks (Mac App Store build, or Mac local with the iPhone as claim authority) are not needed.
 - Recently-played depth and latency (catch-up frequency depends on them).

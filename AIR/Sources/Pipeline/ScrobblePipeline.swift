@@ -113,6 +113,8 @@ public actor ScrobblePipeline {
             try db.run("UPDATE pending_listens SET uuid = ?, origin_device = ? WHERE id = ? AND uuid IS NULL", [.text(UUID().uuidString), .text(deviceID), .int(id)])
         }
         try db.run("CREATE UNIQUE INDEX IF NOT EXISTS pending_listens_uuid ON pending_listens (uuid)")
+        // The last play-count snapshot (catch-up baseline). One row; only the latest is ever needed.
+        try db.run("CREATE TABLE IF NOT EXISTS catchup_snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), taken REAL NOT NULL, json TEXT NOT NULL)")
     }
 
     // MARK: queue
@@ -122,15 +124,40 @@ public actor ScrobblePipeline {
     @discardableResult
     public func enqueue(track: TrackInfo, listenedAt: Date, played: Double, uuid: UUID = UUID(),
                         provenance: ListenProvenance = .live, timing: ListenTiming = .exact, timingMethod: String? = nil) throws -> Int64 {
+        try insert(track: track, listenedAt: listenedAt, played: played, uuid: uuid, provenance: provenance, timing: timing, timingMethod: timingMethod).id
+    }
+
+    func insert(track: TrackInfo, listenedAt: Date, played: Double, uuid: UUID, provenance: ListenProvenance, timing: ListenTiming,
+                timingMethod: String?) throws -> (id: Int64, inserted: Bool) {
         let json = String(decoding: try JSONEncoder().encode(track), as: UTF8.self)
         let t = now().timeIntervalSince1970
-        try db.run("""
+        let changed = try db.changes("""
         INSERT OR IGNORE INTO pending_listens (listened_at, track_json, played, next_attempt, created, updated, uuid, origin_device, provenance, timing, timing_method)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, [.double(listenedAt.timeIntervalSince1970), .text(json), .double(played), .double(t), .double(t), .double(t),
               .text(uuid.uuidString), .text(deviceID), .text(provenance.rawValue), .text(timing.rawValue), timingMethod.map { .text($0) } ?? .null])
         // Look the row up by uuid rather than trusting last_insert_rowid: after an ignored duplicate that would be a stale id.
-        return try db.rows("SELECT id FROM pending_listens WHERE uuid = ?", [.text(uuid.uuidString)]).first?[0].int64 ?? 0
+        let id = try db.rows("SELECT id FROM pending_listens WHERE uuid = ?", [.text(uuid.uuidString)]).first?[0].int64 ?? 0
+        return (id, changed == 1)
+    }
+
+    /// Listens this install observed live since `date`, for catch-up to subtract from a play-count diff.
+    func liveListenFacts(since date: Date) throws -> [LiveListenFact] {
+        try db.rows("SELECT track_json, listened_at FROM pending_listens WHERE provenance = 'live' AND listened_at > ?",
+                    [.double(date.timeIntervalSince1970)]).compactMap { r in
+            guard let j = r[0].string, let at = r[1].dbl, let track = try? JSONDecoder().decode(TrackInfo.self, from: Data(j.utf8)) else { return nil }
+            return LiveListenFact(track: track, listenedAt: Date(timeIntervalSince1970: at))
+        }
+    }
+
+    func loadCatchUpBaseline() throws -> PlayCountSnapshot? {
+        guard let j = try db.rows("SELECT json FROM catchup_snapshot WHERE id = 1").first?[0].string else { return nil }
+        return try? JSONDecoder().decode(PlayCountSnapshot.self, from: Data(j.utf8))
+    }
+
+    func saveCatchUpBaseline(_ s: PlayCountSnapshot) throws {
+        let json = String(decoding: try JSONEncoder().encode(s), as: UTF8.self)
+        try db.run("INSERT OR REPLACE INTO catchup_snapshot (id, taken, json) VALUES (1, ?, ?)", [.double(s.takenAt.timeIntervalSince1970), .text(json)])
     }
 
     public func counts() throws -> (pending: Int, done: Int, skipped: Int, failed: Int) {
