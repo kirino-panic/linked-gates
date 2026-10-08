@@ -90,6 +90,7 @@ Full setup (signing values, MusicKit service, notarization profile): [docs/DEVEL
 ## Gotchas (symptom → cause → fix)
 | Symptom | Cause | Fix |
 |---|---|---|
+| zsh: `command not found: head/tr/curl` mid-script | A loop variable named `path` overwrote `$PATH` (zsh ties them) | Never name a zsh variable `path`; use `p` or `file` |
 | MusicKit `.developerTokenRequestFailed` | MusicKit App Service not enabled on the identifier, or just enabled (propagation takes minutes) | Portal → Identifiers → App Services → MusicKit; wait; `scripts/probe-musickit.sh`. No profile/entitlement is needed |
 | `unsatisfied (Local network prohibited)`, error -1009 on a 192.168.x/10.x server | Missing `NSLocalNetworkUsageDescription`; macOS blocks silently | Already in `project.yml`; user must Allow the prompt / System Settings → Local Network |
 | Repeated Keychain password prompts | See hard rule 3; or switching between differently-signed builds | Namespaced items, `exists()`, cache; "Always Allow" once per build flavour |

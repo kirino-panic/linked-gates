@@ -3,7 +3,7 @@ import ISRCResolver
 
 /// Submits to a ListenBrainz-compatible server (`POST {base}/1/submit-listens`, `Authorization: Token <user token>`).
 public struct ListenBrainzSubmitter: Submitter {
-    public enum ConfigError: Error, Equatable { case notHTTPS(String), badURL(String) }
+    public enum ConfigError: Error, Equatable { case notHTTPS(String), badURL(String), bothTimeBounds }
 
     public let baseURL: URL
     private let token: String
@@ -42,6 +42,9 @@ public struct ListenBrainzSubmitter: Submitter {
         }
     }
 
+    /// Like `send`, but hands back the response so callers can interpret status codes themselves.
+    fileprivate func sendRaw(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) { try await send(r) }
+
     public func submit(kind: String, body: Data) async throws {
         let (data, resp) = try await send(request("submit-listens", method: "POST", body: body))
         switch resp.statusCode {
@@ -78,4 +81,61 @@ public struct ListenBrainzSubmitter: Submitter {
 
     /// Settings: `MELODINIQ_LB_URL` (required), token from `MELODINIQ_LB_TOKEN`, else the Keychain item written by `melodiniq-auth listenbrainz`.
     public static let keychainService = "com.melodiniq.listenbrainz"
+}
+
+// MARK: reading listens back (collision checks, catch-up de-duplication, diagnostics)
+
+/// A listen as the server returns it. `additionalInfo` keeps scalar values only (strings, numbers, bools), stringified: enough to
+/// read our own keys (`isrc`, `apple_music_id`, `melodiniq_*`) back without carrying arbitrary JSON around.
+public struct RemoteListen: Equatable, Sendable {
+    public var listenedAt: Int
+    public var recordingMSID: String?
+    public var trackName: String
+    public var artistName: String
+    public var additionalInfo: [String: String]
+}
+
+public extension ListenBrainzSubmitter {
+    /// `GET /1/user/<user>/listens`. The API allows `max_ts` **or** `min_ts`, never both, and always returns newest first, so to look at the
+    /// listens around a time *t* ask for `maxTimestamp: t + slack` with a modest `count` and filter the result yourself.
+    func recentListens(user: String, count: Int = 25, maxTimestamp: Int? = nil, minTimestamp: Int? = nil) async throws -> [RemoteListen] {
+        guard maxTimestamp == nil || minTimestamp == nil else { throw ConfigError.bothTimeBounds }
+        var comps = URLComponents(url: endpoint("user"), resolvingAgainstBaseURL: false)!
+        comps.path += "/" + user + "/listens"     // URLComponents percent-encodes the path
+        var items = [URLQueryItem(name: "count", value: String(min(max(count, 1), 1000)))]
+        if let m = maxTimestamp { items.append(URLQueryItem(name: "max_ts", value: String(m))) }
+        if let m = minTimestamp { items.append(URLQueryItem(name: "min_ts", value: String(m))) }
+        comps.queryItems = items
+        var req = URLRequest(url: comps.url!, timeoutInterval: 30)
+        req.httpMethod = "GET"
+        req.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await sendRaw(req)
+        switch resp.statusCode {
+        case 200: return try Self.parseListens(data)
+        case 204: return []
+        case 401, 403: throw SubmitError.unauthorized
+        case 429: throw SubmitError.rateLimited(retryAfter: resp.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init))
+        case 500...599, 408: throw SubmitError.transient("HTTP \(resp.statusCode)")
+        default: throw SubmitError.rejected(resp.statusCode, String(decoding: data, as: UTF8.self))
+        }
+    }
+
+    static func parseListens(_ data: Data) throws -> [RemoteListen] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let payload = root["payload"] as? [String: Any],
+              let listens = payload["listens"] as? [[String: Any]] else { throw SubmitError.transient("unexpected response shape") }
+        return listens.compactMap { l in
+            guard let at = (l["listened_at"] as? NSNumber)?.intValue, let tm = l["track_metadata"] as? [String: Any] else { return nil }
+            var info: [String: String] = [:]
+            for (k, v) in (tm["additional_info"] as? [String: Any]) ?? [:] {
+                switch v {
+                case let s as String: info[k] = s
+                case let n as NSNumber: info[k] = n.stringValue
+                default: break
+                }
+            }
+            return RemoteListen(listenedAt: at, recordingMSID: l["recording_msid"] as? String,
+                                trackName: tm["track_name"] as? String ?? "", artistName: tm["artist_name"] as? String ?? "", additionalInfo: info)
+        }
+    }
 }

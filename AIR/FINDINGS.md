@@ -509,3 +509,13 @@ History was linear (my commit then the other agent's); the work to reconcile was
 (2) the VERIFIED label had been applied to forum posts, a vendor FAQ and read-only source reading; the convention is now VERIFIED / CHECKED / REPORTED / LIKELY / UNKNOWN and the iOS text was relabelled; (3) ARCHITECTURE no longer says iOS is "near-real-time at best" and notes that
 "no profile/entitlements" holds for MusicKit only (CloudKit would need a profile); (4) decision 24 now carries its cost. Open for the owner: the proposed smaller path and re-ordering in CROSS_DEVICE.md §6 (server-side dedup, a designated catch-up device, server-visible marking of estimates, CloudKit deferred until measured).
 
+
+## Server-side collision metadata and the owner's endpoint (2026-10-07)
+- **ListenBrainz API (CHECKED, official docs):** unknown `additional_info` keys are accepted and kept; no edit-listen endpoint; delete is scheduled, not immediate; `GET /1/user/<name>/listens` takes `max_ts` XOR `min_ts`; duplicate handling is not documented. So collision metadata works only if written when the listen is first submitted.
+- **The owner's endpoint is Multi-Scrobbler, not ListenBrainz (VERIFIED by probing, 2026-10-07).** It implements `POST /1/submit-listens`, `POST /api/listenbrainz*`, `GET /1/user/:name/playing-now`, `GET /1/validate-token` (always "Token valid"). `GET /1/user/<name>/listens` returns 404 (probe `--probe-listenbrainz`, `Pipeline` `recentListens`). **A device cannot read back what has been submitted.**
+- **What Multi-Scrobbler does with our keys (CHECKED, source `ListenbrainzApiClient.ts`, `lzUtils.ts`, `EndpointListenbrainzSource.ts`):**
+  - On ingest the whole `additional_info` object is kept on the play (`meta.brainz.additionalInfo`). Custom keys such as `melodiniq_*` survive inside Multi-Scrobbler.
+  - On outgoing scrobbles to other clients, `playToListenPayload` builds `additional_info` from a fixed set (`media_player`, `origin_url`, `isrc`, `tracknumber`, `artist_mbids`, `duration`, `submission_client`...). Custom keys are NOT forwarded.
+  - Multi-Scrobbler reads `isrc`, `duration`/`duration_ms`, `duration_played`, `music_service(_name)`, `submission_client` on ingest.
+  - Its own duplicate/matching rules were not read. UNKNOWN.
+- **Consequence:** server-side marking is feasible only as a hint stored in Multi-Scrobbler; the "dedup against the server" idea in CROSS_DEVICE §6.2 is impossible on this endpoint.

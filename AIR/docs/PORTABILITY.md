@@ -192,6 +192,25 @@ Considered and kept out of the design:
 - **Optional backfill:** an importer for Apple's privacy export (Play Activity CSV) could re-time and count repeats for listens *already identified exactly*.
   - The export has no track IDs, so any join is by metadata. Owner call under rule 2; default off.
 
+### 7.7 Repeats on iOS: guarantees, limits, acceptance (owner priority, 2026-10-07)
+**Goal:** every repeat that Melodiniq can observe becomes its own listen, exactly as on macOS (scenarios 5, 6, 9).
+
+What can be guaranteed:
+- **While the process is alive** the tracker sees the same events as on the Mac. A repeat is a new listen if the item changes (`.repeatLoop`/`.newItem`) or the position wraps (tail 5 s to head 3 s fallback). Seeks never start a listen.
+- Repeat-one and repeat-all both depend on position wrap if the system player reports no item change (REPORTED: repeat-one posts no notification). `MPMusicPlayerController.repeatMode` is probably readable (LIKELY); read it only as a hint, never as a reason to count a listen.
+
+What cannot be guaranteed:
+- **While suspended** nothing is observed. Catch-up can only infer a repeat count from the library play-count delta (one count per library item; last play timed). Recently-played collapses repeats. These listens are `reconstructed`, `timing: estimated`, and carry the `melodiniq_*` keys.
+- Library-view plays may not expose a catalog ID (device spike question 2).
+
+Policy (owner decision pending detail): unobserved repeats are submitted only as flagged estimates, never as `live`; a setting can turn reconstructed repeats off.
+
+Acceptance before iOS repeats are called done:
+1. A `PlaybackEvent` recorder on the device writes raw system-player events to a fixture.
+2. Device spike scenarios mirroring macOS 5, 6 and 9 (repeat-one, repeat-all single track, same track queued twice), each foreground and briefly backgrounded.
+3. Replay fixtures through the unchanged `PlaybackTracker`; counts must equal what was played, by ear.
+4. Suspended-app repeat: verify catch-up yields the right count, flagged estimated, with no live duplicate.
+
 ## 8. Testing and fixtures
 - `swift test` runs on the **macOS host** and covers all portable logic; keep it green. It cannot exercise iOS APIs.
 - The replay fixtures are **adapter-format** logs. An iOS source emits `PlaybackEvent`s directly, so its recorded sessions need a **new fixture format**: make `PlaybackEvent` (and `TrackInfo`, already `Codable`) round-trippable, add a recorder in the iOS source (debug flag),

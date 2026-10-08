@@ -50,6 +50,7 @@ final class AppController: AccountsActions {
 
     func start() async {
         if CommandLine.arguments.contains("--probe-musickit") { await probeMusicKit() }
+        if CommandLine.arguments.contains("--probe-listenbrainz") { await probeListenBrainz() }
         if CommandLine.arguments.contains("--probe-keychain") { await probeKeychain(cleanup: CommandLine.arguments.contains("--cleanup")) }
         await refreshSetup()
         watchSettings()
@@ -126,6 +127,59 @@ final class AppController: AccountsActions {
             catch { log.error("launch at login: \(error.localizedDescription, privacy: .public)") }
             launchAtLoginState = SMAppService.mainApp.status == .enabled
         }
+    }
+
+    /// Developer diagnostic (`Melodiniq --probe-listenbrainz`): READ-ONLY questions about the configured server, answered from its own responses:
+    /// are our custom `additional_info` keys returned, does it store a listen submitted twice once or twice, how do `max_ts` / `min_ts` behave, is reading public?
+    /// Makes only GET requests. The report holds counts and timestamps, not track titles.
+    private func probeListenBrainz() async {
+        var lines: [String] = []
+        func finish() {
+            let report = lines.joined(separator: "\n")
+            log.notice("ListenBrainz probe:\n\(report, privacy: .public)")
+            try? report.write(to: supportDirectory.appendingPathComponent("listenbrainz-probe.txt"), atomically: true, encoding: .utf8)
+        }
+        do {
+            let sub = try makeSubmitter()
+            lines.append("server: \(sub.baseURL.host ?? "?")")
+            guard case let .valid(name?) = try await sub.validateToken() else { lines.append("validate-token: no user name returned; cannot continue"); return finish() }
+            let listens = try await sub.recentListens(user: name, count: 100)
+            lines.append("newest listens returned: \(listens.count) (requested 100)")
+            guard !listens.isEmpty else { lines.append("no listens to analyse"); return finish() }
+
+            // 1) Does the server hand our custom keys back?
+            func has(_ k: String) -> Int { listens.filter { $0.additionalInfo[k] != nil }.count }
+            lines.append("with `apple_music_id` (a key ListenBrainz does not define): \(has("apple_music_id"))")
+            lines.append("with `isrc`: \(has("isrc"))   with `duration_ms`: \(has("duration_ms"))   with `origin_url`: \(has("origin_url"))")
+            lines.append("with `submission_client` = melodiniq: \(listens.filter { $0.additionalInfo["submission_client"] == "melodiniq" }.count)")
+
+            // 2) Duplicates: two listens were each submitted twice (same listened_at, same track) by an earlier bug. Stored once or twice?
+            let groups = Dictionary(grouping: listens, by: { "\($0.listenedAt)|\($0.trackName)" })
+            let dupGroups = groups.filter { $0.value.count > 1 }
+            lines.append("same (listened_at, track) appearing more than once: \(dupGroups.count) group(s)")
+            for known in [1791404768, 1791405130] {
+                let n = listens.filter { $0.listenedAt == known }.count
+                lines.append("known double-submitted listen @\(known): stored \(n) time(s) (in the newest 100)")
+            }
+            lines.append("newest-first order: \(zip(listens, listens.dropFirst()).allSatisfy { $0.listenedAt >= $1.listenedAt })")
+
+            // 3) Time bounds: max_ts / min_ts behaviour (the docs say never both).
+            let mid = listens[listens.count / 2].listenedAt
+            let below = try await sub.recentListens(user: name, count: 5, maxTimestamp: mid)
+            lines.append("max_ts=\(mid): \(below.count) listens, all <= max_ts: \(below.allSatisfy { $0.listenedAt <= mid }), all < max_ts: \(below.allSatisfy { $0.listenedAt < mid }), first=\(below.first?.listenedAt ?? 0)")
+            let above = try await sub.recentListens(user: name, count: 5, minTimestamp: mid)
+            lines.append("min_ts=\(mid): \(above.count) listens, all >= min_ts: \(above.allSatisfy { $0.listenedAt >= mid }), range \(above.map(\.listenedAt).min() ?? 0)...\(above.map(\.listenedAt).max() ?? 0), is it the oldest after min_ts or the newest? newest overall=\(listens.first!.listenedAt)")
+
+            // 4) Is reading public? (no Authorization header, status code only)
+            var comps = URLComponents(url: sub.baseURL, resolvingAgainstBaseURL: false)!
+            comps.path = "/1/user/\(name)/listens"; comps.queryItems = [URLQueryItem(name: "count", value: "1")]
+            if let url = comps.url, let (_, resp) = try? await URLSession.shared.data(from: url), let http = resp as? HTTPURLResponse {
+                lines.append("unauthenticated GET of the same endpoint: HTTP \(http.statusCode)")
+            } else { lines.append("unauthenticated GET: failed to connect") }
+        } catch {
+            lines.append("probe failed: \(error)")
+        }
+        finish()
     }
 
     /// Developer diagnostic (`Melodiniq --probe-keychain [--cleanup]`): does the app trust the Keychain item it created, across rebuilds?

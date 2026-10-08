@@ -502,3 +502,66 @@ final class RetryOnStartTests: XCTestCase {
         let after = await p.processDue(); XCTAssertEqual(after.map(\.outcome), ["submitted (ISRC ISRC900)"])
     }
 }
+
+// MARK: reading listens back
+
+final class ListenBrainzReaderTests: XCTestCase {
+    private func make(_ stub: HTTPStub) throws -> ListenBrainzSubmitter {
+        try ListenBrainzSubmitter(baseURL: URL(string: "https://lb.example.com")!, token: "SECRET", transport: stub)
+    }
+
+    private let sample = """
+    {"payload":{"count":2,"latest_listen_ts":1791405130,"user_id":"alice","listens":[
+      {"listened_at":1791405130,"recording_msid":"aaaa-1","track_metadata":{"artist_name":"Artist J","track_name":"Song P",
+        "release_name":"Album K","additional_info":{"isrc":"JPU902202007","apple_music_id":"1474354201","duration_ms":275614,
+        "submission_client":"melodiniq","melodiniq_timing":"estimated","artist_mbids":["x","y"]}}},
+      {"listened_at":1791404768,"recording_msid":"bbbb-2","track_metadata":{"artist_name":"onoken & owl*tree","track_name":"Melodiniq"}}]}}
+    """
+
+    func testBuildsAnAuthenticatedWindowQuery() async throws {
+        let stub = HTTPStub(); stub.responses = [(200, sample, [:])]
+        _ = try await make(stub).recentListens(user: "alice smith", count: 50, maxTimestamp: 1791405200)
+        let r = stub.requests[0]
+        XCTAssertEqual(r.httpMethod, "GET")
+        XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Token SECRET")
+        XCTAssertEqual(r.url?.path, "/1/user/alice smith/listens")
+        let q = Dictionary(uniqueKeysWithValues: URLComponents(url: r.url!, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value!) })
+        XCTAssertEqual(q, ["count": "50", "max_ts": "1791405200"])
+    }
+
+    func testRefusesBothTimeBoundsBecauseTheAPIDoes() async throws {
+        let stub = HTTPStub()
+        do { _ = try await make(stub).recentListens(user: "a", maxTimestamp: 2, minTimestamp: 1); XCTFail() }
+        catch { XCTAssertEqual(error as? ListenBrainzSubmitter.ConfigError, .bothTimeBounds) }
+        XCTAssertTrue(stub.requests.isEmpty)
+    }
+
+    func testCountIsClampedToTheDocumentedRange() async throws {
+        let stub = HTTPStub(); stub.responses = [(200, sample, [:]), (200, sample, [:])]
+        let s = try make(stub)
+        _ = try await s.recentListens(user: "a", count: 99999); _ = try await s.recentListens(user: "a", count: 0)
+        func count(_ i: Int) -> String? { URLComponents(url: stub.requests[i].url!, resolvingAgainstBaseURL: false)!.queryItems?.first { $0.name == "count" }?.value }
+        XCTAssertEqual(count(0), "1000"); XCTAssertEqual(count(1), "1")
+    }
+
+    func testParsesListensAndReadsCustomKeysBack() async throws {
+        let stub = HTTPStub(); stub.responses = [(200, sample, [:])]
+        let listens = try await make(stub).recentListens(user: "alice")
+        XCTAssertEqual(listens.map(\.listenedAt), [1791405130, 1791404768])               // newest first, as the API returns them
+        XCTAssertEqual(listens[0].recordingMSID, "aaaa-1")
+        XCTAssertEqual(listens[0].additionalInfo["apple_music_id"], "1474354201")           // a key ListenBrainz itself does not define
+        XCTAssertEqual(listens[0].additionalInfo["melodiniq_timing"], "estimated")
+        XCTAssertEqual(listens[0].additionalInfo["duration_ms"], "275614")                  // numbers are stringified
+        XCTAssertNil(listens[0].additionalInfo["artist_mbids"])                              // non-scalars are skipped
+        XCTAssertTrue(listens[1].additionalInfo.isEmpty)                                     // a listen without additional_info is fine
+    }
+
+    func testEmptyAndErrorResponses() async throws {
+        let stub = HTTPStub(); stub.responses = [(204, "", [:]), (404, "no such user", [:]), (401, "", [:]), (200, "<html>", [:])]
+        let s = try make(stub)
+        let none = try await s.recentListens(user: "a"); XCTAssertEqual(none, [])
+        do { _ = try await s.recentListens(user: "ghost"); XCTFail() } catch { XCTAssertEqual(error as? SubmitError, .rejected(404, "no such user")) }
+        do { _ = try await s.recentListens(user: "a"); XCTFail() } catch { XCTAssertEqual(error as? SubmitError, .unauthorized) }
+        do { _ = try await s.recentListens(user: "a"); XCTFail() } catch { guard case .transient = error as? SubmitError else { return XCTFail("\(error)") } }
+    }
+}

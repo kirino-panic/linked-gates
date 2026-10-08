@@ -118,9 +118,15 @@ Make the **ListenBrainz server the coordination point**, and add machinery only 
 
 Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS app, and step 3 (CloudKit) becomes D.
 
+## 7. Owner direction and endpoint findings (2026-10-07)
+- **Collision metadata (owner idea):** feasible only at first submission. ListenBrainz has no edit endpoint. The owner's endpoint is Multi-Scrobbler: it keeps custom `additional_info` keys but does not forward them, and offers no way to read listens back (FINDINGS). So §6.2 "dedup against the server" is withdrawn.
+- **What replaces it:** (1) deterministic estimated `listened_at` (§6.1 item 3), so a repeated reconstruction is the same listen; (2) one designated catch-up device; (3) `melodiniq_origin_device`, `melodiniq_provenance`, `melodiniq_timing` on every listen as an audit trail; (4) the local queue and CloudKit (later) for cross-device claims.
+- **iPhone-led catch-up (owner):** the iPhone is the default catch-up device (decision 25). The Mac does live capture and, with no iPhone registered, its own catch-up.
+- Whether Multi-Scrobbler de-duplicates identical `(track, listened_at)` is UNKNOWN; test with a deliberate duplicate submission before relying on it.
+
 ## Open questions
 - Recently-played depth and latency (catch-up frequency depends on them).
 - CloudKit with Developer ID distribution.
 - Does the owner's ListenBrainz-compatible server support deleting a listen (for "exact replaces estimate")?
 - Maximum hold for reconstructed listens; default review policy for uncorroborated candidates.
-- Does the owner's ListenBrainz-compatible server support querying recent listens by time range (needed for the server dedup in 6.2)?
+- Multi-Scrobbler duplicate rules (no read-back exists; see §7).
