@@ -1,0 +1,80 @@
+# Architecture
+
+## Data flow
+```
+Music.app
+  │  MediaRemote, reached through Apple's signed /usr/bin/perl loading our helper framework (private-API workaround; macOS direct-download edition only)
+  ▼
+AdapterSource  ── JSON lines ──▶ AdapterNormalizer ──▶ PlaybackEvent stream        (+ a 1 s heartbeat `.position`, owned by the source)
+                                                          │
+MelodiniqEngine (actor)                                   ▼
+   PlaybackTracker (pure) ──▶ TrackerOutput: playingNow(track) | listen(track, startedAt, playedSeconds)
+        │ playingNow ─▶ ScrobblePipeline.playingNow   (real time, best effort, never queued)
+        │ listen ─────▶ ScrobblePipeline.enqueue ─▶ SQLite queue ─▶ processDue loop ─▶ ListenResolver ─▶ Submitter ─▶ ListenBrainz-compatible server
+        ▼
+   EngineEvent stream ─▶ EngineModel (@MainActor @Observable) ─▶ SwiftUI (popover, history, settings, onboarding)
+```
+A different edition replaces only the top box: another `PlaybackSource` (public-API scripting for a Mac App Store build, MusicKit player state for iOS).
+Everything below `PlaybackEvent` is shared.
+
+## Playback events (`Tracker/Models.swift`)
+`trackChanged(TrackInfo, at, position, rate, cause)` · `trackUpdated(TrackInfo)` · `position(at, position, rate)` · `rateChanged(at, position, rate)` · `seek(at, from, to)`.
+`cause` is `.newItem` or `.repeatLoop`. `TrackInfo` carries title/artist/album/duration, `catalogID` or `libraryID`, `contentItemID`, and `artworkData`
+(in memory only; excluded from `Codable`, so queued listens stay small).
+
+## Adapter → events (`AdapterNormalizer`): what the real logs taught us
+All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fixtures in `Tests/TrackerTests/Fixtures`.
+- The stream carries **every app's** now-playing; only `bundleIdentifier == com.apple.Music` is used. Another app taking over is treated as a pause.
+- Messages are **full payloads or diffs**; the normalizer merges them (null removes a key).
+- **Identity:** `uniqueIdentifier` is the Apple Music **catalog song ID** when the song was played from a *catalog context* (Home, playlists, albums, search) and the
+  library **persistent ID** when played from the *Library view*. Heuristic: `0 < id < 10^12` ⇒ catalog. `playerInfo` notifications carry neither (and no `Store URL`).
+- `contentItemIdentifier` has the shape `<queue>:<loop>:<item>`. A bumped loop counter (`A::B → A:1:B`) is **repeat-one**; a new item (even the same song queued
+  twice, which arrives as a *diff* with `A+C::D`) is a **new track**; an `elapsedTime` jump with no change of identifier is a **seek**. If the identifier is not
+  parseable the fallback is position-based (last 5 s → first 3 s, no seek ⇒ repeat).
+- **Position** is extrapolated (`elapsedTime` + time since anchor × `playbackRate`); the adapter sends no periodic updates and its `timestamp` is whole-second,
+  so anchors use *receipt time*. Jumps over 2 s versus the extrapolation are seeks.
+- `playing: true` does not mean audio: buffering can leave `playbackRate` at 0 for seconds. Everything keys on `playbackRate`.
+- Artwork arrives as base64 `artworkData`, sometimes after the title as its own diff (announced as `trackUpdated`). A new full payload never inherits the old cover.
+
+## Tracker rules (`PlaybackTracker`, pure)
+- Only time observed at `rate > 0` accumulates; gaps over 10 s between observations are not credited (sleep, stalls). Starting mid-track credits only what was seen.
+- `playingNow` fires when audio actually starts (first `rate > 0`), not on track change. `listened_at` = first-play time − position at that time.
+- `listen` fires **once per play instance** when played time reaches `min(duration/2, 240 s)` (duration may be refined after start).
+- A seek, including back to 0:00, **never** starts a new listen. A repeat (loop cause, or the fallback rule) starts a new instance with its own `listened_at`.
+
+## Pipeline (`Pipeline`)
+- **Queue** (`pending_listens` in `pipeline.sqlite`): states `pending → sending → done | skipped | failed`. A listen is claimed with a compare-and-set
+  (`state='sending'`) before it is sent; claims expire after 5 minutes (crash recovery). `processDue()` allows **one pass at a time per process** (actor reentrancy at
+  every `await` once produced duplicate scrobbles) and re-runs if called mid-pass.
+- **Backoff** 30 s → 2 min → 10 min → 1 h (cap). HTTP 429 pauses *all* submission for `Retry-After`. 401/403 is reported loudly and retried slowly. Other 4xx ⇒
+  `failed` (kept, never retried, doesn't block others; the UI can requeue it). 5xx/network ⇒ retry. `retryPendingNow()` runs on every engine start so adding a
+  server sends the backlog immediately.
+- **No server configured:** `NoServerSubmitter` fails everything as *transient*, so listens wait in the queue.
+- **`ListenResolver`** (most exact first): adapter catalog ID → ISRC via `ISRCResolver` · `MatchCache` (permanent, `track_matches`) · `LibraryIndex` (exact title+artist, plus
+  album and duration ±1.5 s when known; answers only if every fitting entry has the same catalog ID; index refreshed on a miss, throttled to 10 min, with a 15-min grace for
+  newly added songs) · ambiguous ⇒ recently-played history may break the tie only if exactly one candidate appears · otherwise **unmatched**.
+- **Outcomes:** `resolved` | `unmatched(reason)` (definitive: `noCatalogLink`, `ambiguous`, `notInLibrary`, `noISRC`) | `retryLater` (transient: network, rate limit,
+  auth, not signed in, grace). The user setting *submit unmatched* applies **only** to definitive outcomes; transient failures always stay queued.
+- `ListenBrainzSubmitter`: `POST {base}/1/submit-listens`, `Authorization: Token …`; plain http only for loopback or hosts the user names explicitly.
+
+## Apple Music access
+- `RequestAuthorizer` makes credentials pluggable: `NativeAuthorizer` adds nothing (MusicKit attaches the developer and user tokens), `JWTAuthorizer` signs from a `.p8` (CLI).
+- `MusicKitTransport` sends `URLRequest`s through `MusicDataRequest`; on API errors it returns `error.originalResponse` so status handling is identical to plain HTTP.
+- `AppleMusicAccess` (in `MelodiniqCore`) bundles `isAuthorized`, `storefront`, transport and authorizer: the seam tests use instead of real MusicKit.
+- Verified on a development-signed **and** a Developer ID-signed, non-sandboxed build: no provisioning profile and no entitlements are required, only the
+  MusicKit App Service on the identifier and the `NSAppleMusicUsageDescription` Info.plist string.
+
+## Settings, secrets, state on disk
+- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `finishedOnboarding`. `Secrets`: only the server token (Keychain, app-namespaced).
+- `SettingsConfiguration.make` builds an `EngineConfiguration` from settings + Keychain (the CLI builds the same from env via `EnvironmentConfiguration`).
+- `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), `isrc.sqlite`, and an optional `Localizable.strings` override.
+
+## UI layering
+`MelodiniqUI` views take an `EngineModel` and an `AccountsActions` (implemented by the app, mocked by `MockAccounts`), so they render from sample data
+(`PreviewData`) and are portable. `AppController` (app target) owns the engine, restarts it (debounced) when settings change, and implements the actions.
+
+## Distribution constraints (decided, partly verified)
+- **Direct download (Developer ID):** works, including MusicKit tokens and the helper (verified). Notarization is scripted (`scripts/release.sh`).
+- **Mac App Store:** the perl-loaded helper is a private-API workaround and needs a non-sandboxed app, so a store build needs a different `PlaybackSource` built on public APIs
+  (expected to be less accurate: no loop counter). Unbuilt.
+- **iOS:** all portable targets cross-compile for iOS; it needs a MusicKit-based `PlaybackSource` and, realistically, near-real-time at best because iOS suspends background apps. Unbuilt.

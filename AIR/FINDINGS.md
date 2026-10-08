@@ -1,0 +1,407 @@
+# Findings (macOS 27.0 / 26A428)
+
+## Environment
+- mediaremote-adapter (upstream, built with clang, arm64): `test` exits 0 → works on macOS 27.
+- Adapter `stream` reports **all** apps' now-playing (seen: Spotify, Safari/WebKit). Must filter `bundleIdentifier == "com.apple.Music"`.
+
+## Scenario 2 — streamed song (log: `logs/2026-09-29T02-27-20.038Z-02-streamed-not-in-library.jsonl`)
+**Contradicts brief:** `com.apple.Music.playerInfo` has NO `Store URL` and NO `PersistentID`:
+```
+"userInfo": {"Album":"Album L","Artist":"Artist D","Composer":"Composer B","Genre":"Electronic",
+             "Name":"Song C","Player State":"Playing","Total Time":239000}
+```
+**But the adapter carries the catalog ID:** `uniqueIdentifier` in the Music.app payload:
+```
+"bundleIdentifier":"com.apple.Music","contentItemIdentifier":"41529::23902",
+"uniqueIdentifier":5793510379,"title":"Song C","duration":239,...
+```
+Verified via public `https://itunes.apple.com/lookup?id=5793510379&country=us`:
+trackId 5793510379 = Artist D – Song C (album 1892422364).
+`contentItemIdentifier` "41529::23902" looks like a local library id pair (meaning unverified).
+
+Confirmed by user: this track was NOT in the library, so the ID is present for non-library streamed tracks.
+Other notes: playerInfo fires twice per state change; adapter's first payload after track change arrives with `playbackRate:0`, then diffs (duration, playbackRate:1).
+
+## Scenario 1 — library song added from Apple Music (log: `logs/2026-09-29T02-29-09.800Z-01-library-song.jsonl`)
+playerInfo now has library keys but still NO `Store URL`:
+```
+"userInfo": {"Album":"Album K","Artist":"Artist J","Genre":"Rock",
+  "Library PersistentID":-7177090112736685568,"PersistentID":8560683587054875254,
+  "Name":"Song P","Player State":"Playing","Total Time":275000}
+```
+Adapter:
+```
+"contentItemIdentifier":"54794::23840","uniqueIdentifier":8560683587054875254,"title":"Song P","totalTrackCount":1
+```
+**Key finding:** for a library track, adapter `uniqueIdentifier` == playerInfo `PersistentID` (a library ID), NOT the catalog ID.
+For the non-library streamed track (scenario 2), `uniqueIdentifier` was the catalog song ID (5793510379).
+Catalog search shows this song exists (Artist J – Song P, trackId 1474354201, album 1630061089), so the catalog ID is
+*not* exposed for library tracks by either source seen so far.
+
+Implication: catalog ID is available only for tracks not in the library. Library tracks need another route
+(candidates: ISRC/ID from Music.app via AppleScript/ScriptingBridge e.g. `database ID`, `store ID`-like properties; catalog search by
+title/artist/album/duration; the `contentItemIdentifier` pair). Needs investigation.
+
+## AppleScript / local-library probe (library song "Song P")
+`tell application "Music" to get properties of current track` → class `shared track`, cloud status `subscription`,
+kind "Apple Music AAC audio file". Properties: id 20327, database ID 11219, persistent ID 6D70979596EAFF73, name/artist/album,
+duration 275.615, year, release date, played count, favorited, etc. **No store/catalog ID, no ISRC.**
+- `sdef` for Music.app: no store/catalog/adam property; only `URL track.address` (streams).
+- `contentItemIdentifier` "54794::23840" matches neither `id` (20327) nor `database ID` (11219): meaning still unknown.
+- `Library.musicdb` (`hfma` header) does not contain the known catalog ID 1474354201 in ascii/u32/u64 → likely encrypted/compressed; not a viable route.
+- multi-scrobbler PR #725: Apple's server API maps library-songs → catalog via `playParams.catalogId`
+  (needs user token); ISRC then via `/catalog/{sf}/songs/{catalogId}`. Not a local route.
+
+Conclusion so far: no local, exact catalog ID for library tracks. Streamed non-library tracks DO expose it (adapter `uniqueIdentifier`).
+
+## Decision note
+User is okay with requiring a MusicKit user-token login flow later (for library-track catalog IDs via `playParams.catalogId`).
+Developer-account enrollment still pending; scenarios 3–9 proceed independently of the ISRC route.
+
+## Scenario 5 — repeat-one, two loops (log: `logs/2026-09-29T02-34-40.681Z-05-repeat-one.jsonl`)
+Track: "Song O", duration 50.814s, library track (uniqueIdentifier = library id).
+- **`playerInfo` does NOT re-fire on loop.** Last playerInfo is at start (02:34:48); nothing at either loop point.
+- **Adapter emits a diff at each loop point:** `elapsedTime` resets to ~0.01 with a new `timestamp`, and
+  **`contentItemIdentifier` gains a loop counter in its middle field**:
+```
+start  (02:34:46.704) "contentItemIdentifier":"63660::22869"
+loop 1 (02:35:38.238) diff {"contentItemIdentifier":"63660:1:22869","elapsedTime":0.0171,"timestamp":"2026-09-29T02:35:38Z","queueIndex":null,"totalQueueCount":null}
+loop 2 (02:36:28.997) diff {"contentItemIdentifier":"63660:2:22869","elapsedTime":0.0104,"timestamp":"2026-09-29T02:36:28Z"}
+```
+  Loop spacing 50.76s ≈ duration (50.814). The diff's *arrival time* is within ~0.05s of the loop boundary (the payload `timestamp` field itself is whole-second: `...:38Z`), so use receipt time, or `timestamp - elapsedTime`, for `listened_at`.
+- Adapter payload has **no `repeatMode` / `shuffleMode` key** here (contradicts brief's "useful keys").
+- No `playbackRate` change and no `playing` change at the loop point.
+- Implication: repeat-one is detectable with no position math — new `contentItemIdentifier` (counter increments) + elapsedTime reset,
+  and a `listened_at` for the new loop = the diff's `timestamp`. To be checked against scenario 6 (seek) and 9 (queued twice).
+
+## Scenario 6 — seek near end, then back to 0:00 (repeat off)
+Two runs. Run 1 (`02-37-46`) was aborted by the user: the track played to its natural end and the queue advanced — but that gives a useful
+natural-end/track-advance sample (below). Run 2 (`02-38-34`) is the clean seek run.
+
+**Run 2** ("Song O", duration 50.814, contentItemIdentifier `43848::79586`):
+```
+02:38:39.527 D {"playbackRate":1,"timestamp":"...:39Z"}            playing normally
+02:38:54.691 D {"elapsedTime":43.785,"timestamp":"...:54Z"}         seek forward: elapsedTime jumps, ~15s after start; no rate/playing change
+02:38:59.286 D {"elapsedTime":0,"timestamp":"...:59Z"}              seek back to 0: elapsedTime exactly 0
+```
+- **Seek = a diff containing only `elapsedTime`+`timestamp`.** No `contentItemIdentifier` change, no playerInfo event.
+- **Repeat-one loop (scenario 5) = the same diff plus a `contentItemIdentifier` loop-counter bump** (`63660::…` → `63660:1:…`) and elapsedTime ≈ 0.01 (not exactly 0).
+- **So seek-to-0 and natural repeat ARE distinguishable** in this data: counter bump ⇒ repeat; bare elapsedTime jump ⇒ seek.
+  Corroboration: a repeat is preceded by playback to the end (no forward jump); the seek case shows a jump first.
+  Caveat: a single sample each; wants a second seek-to-0 sample and repeat with different tracks before relying on the counter.
+- **Adapter emits no periodic position updates during steady playback.** Position must be extrapolated: `elapsedTime + (now - timestamp) * playbackRate`.
+
+**Run 1 — natural end + auto-advance (repeat off):**
+```
+02:38:17.180 D {"elapsedTime":50.985,"playbackRate":0,"timestamp":"...:17Z"}     end of track: rate→0, elapsedTime ≈ duration
+02:38:17.180 F {"contentItemIdentifier":"66318::70373","title":"Song E","elapsedTime":2e-06,"playbackRate":0,"playing":true,...}  full payload for next track
+02:38:17.201 D {"playbackRate":1,...}
+02:38:17.217 playerInfo {"Name":"Song E","Player State":"Playing","Total Time":50816}
+```
+Track change = full (non-diff) payload with new `contentItemIdentifier` and `title`; preceded by a rate→0 diff at the old track's end.
+(`mark "\u001b[3~"` in run 1 is a stray Delete keypress, ignore.)
+
+Decision to make (for the tracker): a seek back to 0 is NOT counted as a new listen by default; we only start a new listen on the repeat signal.
+
+## Scenario 7 — pause 30s, resume (log: `logs/2026-09-29T02-41-03.045Z-07-pause-resume.jsonl`)
+Track "Song F", duration 228.727s.
+```
+02:41:07.071 F  new track, elapsedTime 0, playbackRate 0, playing false          (track change, full payload)
+02:41:07.076 D  {"playing":true}                                                  (playerInfo "Playing" at 07.120)
+02:41:18.112 D  {"playbackRate":1,"timestamp":"...:18Z"}                          <-- audio actually starts ~11s later
+02:41:25.159 D  {"playing":false}                                                 (playerInfo Paused at 25.241)
+02:41:25.294 D  {"elapsedTime":7.0509,"playbackRate":0,"timestamp":"...:25Z"}     (18.1 → 25.2 = 7.05s ✓)
+   ... 30s pause ...
+02:41:57.676 D  {"playing":true}                                                  (playerInfo Playing at 57.670)
+02:41:57.735 D  {"elapsedTime":7.0511,"playbackRate":1,"timestamp":"...:57Z"}     elapsedTime unchanged across pause ✓
+```
+- **Pause** = `playing:false` diff, then a diff with the frozen `elapsedTime`, `playbackRate:0`. **Resume** = `playing:true`, then `elapsedTime` (same value) + `playbackRate:1`.
+  Elapsed time is not advanced by the pause. `playerInfo` mirrors it with `Paused`/`Playing` and carries no position.
+- **`playing:true` is not "audio is playing".** After the track change, `playing` was true for ~11s while `playbackRate` stayed 0 (buffering/loading a streamed track?).
+  Tracker must key on `playbackRate > 0`, not `playing`, and `listened_at` = when rate first became > 0 (minus elapsedTime), not the track-change time. Using the track-change time would have been ~11s early.
+- Pause/resume fires two `playerInfo` events in quick succession (a redundant same-state event, then the new state).
+
+## Scenario 8 — skip after ~10s (log: `logs/2026-09-29T02-43-18.584Z-08-skip-after-10s.jsonl`; user forgot the mark, not needed)
+"Song B" (51.4s) started 02:43:21.9 (rate→1); skipped at ~02:43:34.2:
+```
+02:43:34.201 D {"elapsedTime":12.268,"playbackRate":0,"timestamp":"...:34Z"}         old track's final position, rate→0
+02:43:34.202 F {"contentItemIdentifier":"86234::88483","title":"Song K","duration":147.544,"elapsedTime":0,"playbackRate":0,"playing":true}
+02:43:34.271 playerInfo {"Name":"Song K","Player State":"Playing","Total Time":147544}
+02:43:34.284 D {"elapsedTime":1e-06,"playbackRate":1,"timestamp":"...:34Z"}          new track playing within ~80ms
+```
+- **Skip is clean:** a `rate 0` diff carrying the old track's final `elapsedTime` (12.27 = exact played position), then a full payload for the new track ~1ms later.
+  Same shape as natural end (scenario 6 run 1) except there `elapsedTime ≈ duration`. So the closing diff always tells us how far the old track got.
+- **No `Stopped` playerInfo on skip.** `Stopped` → `Playing` only appeared when playback began from a stopped state (app idle → first track). A skip goes straight to `Playing` for the new track.
+- New track's `contentItemIdentifier` middle field is empty (`86234::88483`), i.e. loop counter absent until a loop occurs.
+- Also seen at logger start: a paused track mid-playback ("Song F", elapsedTime 85.11, rate 0). Logger attaching mid-track yields a full payload with the true position — good for "start mid-track, credit only observed time".
+- Buffering delay varies: 0.8s here vs ~11s in scenario 7 ("Song F", first play).
+
+## Scenario 9 — same song queued twice, repeat off (log: `logs/2026-09-29T02-46-05.743Z-09-queued-twice.jsonl`; no marks pressed)
+"Song B" (51.406s), first copy `71878::88622`, second copy queued immediately after:
+```
+02:46:09.249 D {"playbackRate":1,"timestamp":"...:09Z"}                       copy 1 starts playing
+02:47:00.637 D {"elapsedTime":51.365,"playbackRate":0,"timestamp":"...:00Z"}   copy 1 ends: rate→0, elapsedTime ≈ duration
+02:47:00.638 D {"contentItemIdentifier":"CFSH6ct3v2P::88686","elapsedTime":0.0212,"playbackRate":1,"timestamp":"...:00Z"}   copy 2 starts (a DIFF, not a full payload)
+02:47:00.687 playerInfo {"Name":"Song B","Player State":"Playing","Total Time":51406}
+```
+Compare with repeat-one loop (scenario 5):
+| | repeat-one loop | queued twice |
+|---|---|---|
+| `playerInfo` fires | **no** | **yes** (`Playing`, same Name) |
+| closing `rate 0` diff with elapsedTime ≈ duration | **no** | **yes** |
+| `contentItemIdentifier` | `A::B` → `A:1:B` (loop counter) | `A::B` → `A+C::D` (new ids joined with `+`) |
+| payload shape | diff | **diff** (same title ⇒ no full payload) |
+| `playbackRate` after | unchanged (1) | 0 then 1 in the next diff |
+- **Queued-twice is distinguishable from repeat-one**, and from a seek, three ways. Two natural signals: `playerInfo` re-fires; a `rate→0` closing diff precedes it.
+- **A track change of the same song does NOT arrive as a full payload.** The tracker cannot detect track change by title (or by a full-payload marker):
+  it must treat *any* `contentItemIdentifier` change (or `rate→0` at ≈duration followed by elapsedTime≈0) as a boundary.
+- `contentItemIdentifier` format: `<queueA>[:<loopN> | +<queueC>]:<itemB>`. Only the loop-counter form (`A:N:B`) means repeat-one; treat parsing as best-effort and fall back to elapsedTime-reset heuristics (last ~5s → first ~3s, no seek) as in the brief.
+- Sample sizes are 1 per case; a second sample of each (and repeat-one on a *streamed* track) would firm up the `contentItemIdentifier` conclusions.
+
+## Scenarios 3 (local file) and 4 (radio) — not run
+User has no need for them. Not tested; behaviour unknown. Policy for now: submit only when Music.app is the source and we can obtain a catalog ID; otherwise skip.
+Open detail relevant to that policy: how to tell a catalog `uniqueIdentifier` (streamed: 5793510379, positive ~10 digits) from a library persistent ID
+(library tracks: 8560683587054875254, -7950328390530004281, i.e. 19-digit signed 64-bit). Magnitude looks like a usable discriminator, but only 1 catalog sample so far — verify with more streamed tracks.
+
+## Phase 3 — tracker design decisions (code: `Sources/Tracker/`, tests: `Tests/TrackerTests/`)
+- **Two layers.** `AdapterNormalizer` (adapter stream → `PlaybackEvent`s; filters to `com.apple.Music`, merges diffs, keeps a position anchor)
+  and `PlaybackTracker` (pure state machine, events → `playingNow` / `listen`). `LogReplay` drives both from a JSONL log; `dry-run` prints the payloads.
+- **Ticks.** The adapter sends no periodic position updates, so the brief's "gaps > 10s don't count" needs a heartbeat: the driver calls
+  `normalizer.tick(now)` about once a second while playing (extrapolated position, clamped to duration). Replay synthesizes these at 1s.
+  Anything > 10s between observations (sleep, stalled process) is not credited.
+- **Repeat detection precedence.** (1) If `contentItemIdentifier` parses as `queue:loop:item`, the loop counter is authoritative:
+  bump ⇒ `trackChanged(.repeatLoop)`; an elapsedTime jump without a bump ⇒ `seek` (even when the seek lands in the last 5s → first 3s window,
+  which is exactly what happened in scenario 6). (2) If the identifier isn't parseable, fall back to the brief's rule (tail 5s → head 3s, no seek ⇒ new listen).
+- **Seek policy (decision):** a seek, including back to 0:00, never starts a new listen; played time just continues accumulating, and one instance yields at most one listen.
+  (Scenario 6 run 2: seeks forward and back, ~31s actually played on a 50.8s track ⇒ exactly one listen.)
+- **`playing_now`** is emitted at the first `playbackRate > 0` of an instance, not on track change (scenario 7: 11s buffering).
+- **`listened_at`** = time of first play minus position then (≈ playback start). Mid-track attach gets an estimated start; only observed time is credited.
+- **`listen`** fires once at min(duration/2, 240s) of played time, using the latest duration (the adapter refines e.g. 50 → 50.814 after start).
+- **Catalog vs library ID** is currently a magnitude heuristic (`0 < id < 10^12` ⇒ catalog). Based on 1 catalog sample; revisit.
+- Tests: 27 passing — 8 replaying real logs (01, 02, 05, 06a, 06b, 07, 08, 09), the rest synthetic. Not yet covered: repeat-one on a streamed track, radio/local files (scenarios 3, 4).
+- `dry-run` takes `--isrc <catalogID>=<ISRC>` to stand in for the Phase 2 resolver; ISRCs shown in any sample output are placeholders.
+
+## Phase 2 — ISRC resolver (code: `Sources/ISRCResolver/`, tests: `Tests/ISRCResolverTests/`)
+- `ISRCResolver.resolveISRC(catalogID) async throws -> String?` — `GET /v1/catalog/{storefront}/songs/{id}` → `data[0].attributes.isrc`.
+- Developer token: ES256 JWT (CryptoKit, no dependencies), `kid`=key ID, `iss`=team ID, 12h lifetime, regenerated when <1h remains.
+- SQLite cache (`catalog_isrc(catalog_id, isrc, fetched_at)`): found ISRC cached permanently; 404 / no-ISRC cached as NULL for 24h; auth, rate-limit, 5xx and network errors are never cached.
+- Config from env only, `MELODINIQ_AM_` prefix first then `APPLE_MUSIC_`: `KEY_PATH`, `KEY_ID`, `TEAM_ID`, optional `STOREFRONT` (default `us`), `CACHE_PATH`.
+  `.gitignore` covers `*.p8`, `*.token`, `.env`; the cache lives under ~/Library/Application Support, outside the repo.
+- Tests (10): JWT shape + signature verification with a throwaway key, request URL/header, permanent cache, negative-cache TTL, error mapping (401/429+Retry-After/5xx/malformed),
+  cache persistence across instances, missing-env reporting. All against a stub transport — no network or real key in tests.
+- **Verified live (2026-10-07):** `resolve-isrc 5793510379 1474354201` → `USQE92600061` (Artist D – Song C, 2026 release) and `JPU902202007` (Artist J – Song P, 2022 single). Both ISRC year codes match the releases. Tools: `resolve-isrc <id>... | --from-log <log>` and `dry-run --resolve <log>`.
+
+## Live driver (`melodiniq-live`, dry-run only)
+- `ScrobbleEngine` (Tracker target) = normalizer + tracker; shared by `LogReplay` (tests, `dry-run`) and the live driver, so one code path. All 27 replay tests unchanged after the refactor.
+- `melodiniq-live [--resolve] [--events] [--no-record]`: runs the adapter `test` self-test, spawns `stream --no-artwork` (restarts after exit), 1s tick timer, prints exact ListenBrainz JSON, optional live ISRC lookup.
+  Records each adapter line to `logs/<time>-live.jsonl` in the spike-logger schema → any live session can be replayed with `dry-run` or turned into a fixture.
+- No AppleScript fallback yet: if the adapter self-test fails the driver exits with a message.
+
+## Live session 2026-10-07 (log: `logs/2026-10-07T17-33-53.767Z-live.jsonl`, 39 adapter lines, ~30 min)
+Replayed through `dry-run`: 5 `playing_now`-only skips/short plays, 3 `single`s (112.0s of 222s, 116.0s of 231s, 91.0s of 180s — each right at ½ duration), correct `listened_at`s.
+**Surprise: catalog ID available for a track that was library-only in scenario 1.** "Song P" (Artist J) now has `uniqueIdentifier` = **1474354201**
+(the catalog ID found via search earlier; ISRC `JPU902202007` verified), whereas in scenario 1 it was the library persistent ID `8560683587054875254`.
+Seven of eight tracks in this session carried catalog IDs; the eighth ("Song L", Artist L) carried a persistent ID (`-7879859139005755270`), likely a local/uploaded file.
+All catalog-ID tracks shared one queue prefix (`33184::…`); SAME LA had its own (`98682::…`).
+Hypothesis (unverified): `uniqueIdentifier` is the catalog ID whenever the item is played from a catalog context (playlist / album / search / queue of Apple Music items)
+and the library persistent ID when played from a library context. Needs the user to say how these were played, and a controlled A/B of the same song from both contexts.
+User confirmation: most of that session was played from the **Home tab → "Heavy Rotation" mix**, a catalog (non-library) context. Supports the hypothesis:
+catalog-context playback ⇒ catalog ID in `uniqueIdentifier`. Scenario 1 (library context) ⇒ persistent ID. Still to confirm: same song, both contexts, back to back (scenario 10).
+
+## Scenario 10 — same song, library context vs catalog context (log: `logs/2026-10-07T18-27-14.165Z-10-library-vs-catalog-context.jsonl`; fixture `10-library-vs-catalog`)
+"Song P", played from Library → Songs, then from a catalog context. **Hypothesis confirmed.**
+```
+18:27:24.448 F contentItemIdentifier "29494::33472"  uniqueIdentifier -7962538808033125492   (library context)
+             playerInfo {"Library PersistentID":-7177090112736685568,"PersistentID":-7962538808033125492,"Name":"Song P"}
+18:27:47.665 F contentItemIdentifier "82312::33504"  uniqueIdentifier 1474354201              (catalog context)
+             playerInfo {"Name":"Song P","Player State":"Playing"}   <-- no PersistentID, no Library PersistentID, no Store URL
+```
+- Library context: `uniqueIdentifier` == playerInfo `PersistentID` (library track id). Catalog context: `uniqueIdentifier` = catalog song ID, and playerInfo carries **no IDs at all**.
+- The track-level `PersistentID` is **not stable** across reads (scenario 1: 8560683587054875254; here: -7962538808033125492) — matches the brief's caveat — but `Library PersistentID`
+  (the library itself) is stable (-7177090112736685568 both times). So a local-ID → catalog-ID cache keyed on track `PersistentID` would not work.
+- Rule: **catalog ID ⇔ played from a catalog context** (Home, Heavy Rotation, playlists/albums from search, etc.); **library view ⇒ local ID only**.
+
+## Decision: library tracks resolved via Apple Music login (user token), no catalog search fallback
+User does not trust text search; library-view plays will be resolved through the Apple Music API with a Music User Token. Search is explicitly out.
+Open problem found while designing it: Music.app's local `PersistentID` is not an API library-song ID (`i.xxxx`), so there may be no direct ID join;
+`melodiniq-probe` exists to find out what keys the API actually exposes (`/v1/me/library/songs?include=catalog`, `/v1/me/recent/played/tracks`)
+before any matching logic is written.
+Code: `Sources/MusicUser/` — `melodiniq-auth` (MusicKit JS sign-in on a loopback-only page, per-run nonce + Host/Origin checks, token → Keychain `com.melodiniq.musickit`),
+`AppleMusicUserAPI` (dev token + `Music-User-Token`, paging), `melodiniq-probe` (read-only, dumps raw JSON under `logs/probe/`, gitignored). 13 tests.
+
+## Probe 1: recently-played (user-supplied excerpt, 2026-10-07)
+`/v1/me/recent/played/tracks?types=songs,library-songs` returns two kinds of entries:
+- catalog-context plays → `songs`, `id` = catalog ID, `attributes.isrc` present;
+- library-view plays → `library-songs`, `id` = `i.xxxx`, `attributes.playParams.catalogId` = catalog ID, **no ISRC** (needs a catalog lookup, which `ISRCResolver` already does).
+Scenario-10 A/B is visible in the history: Song P appears as a `songs` entry (catalog play) and as a `library-songs` entry (library play), both → catalog 1474354201.
+"Song L" (Artist L), which looked local (persistent ID only), is a `library-songs` entry with catalogId 1872819109 → it is NOT local; its ISRC is recoverable.
+Unknown: history latency (when after a play starts / passes ½ does the entry appear?) → `melodiniq-probe --watch`.
+Caveat for the design: the join between "what's playing now" and a history entry is still by metadata + recency (both Apple data, same play event), not by a shared ID. Pending: library-songs listing key inventory (is there any local-ID field?).
+
+## Probe 2: library listing (user-supplied, 2026-10-07): there is NO direct ID join
+`/v1/me/library/songs?include=catalog` (first 2000 of a larger library): attribute keys = hasLyrics, trackNumber, albumName, genreNames, artistName, durationInMillis, name, discNumber, artwork, playParams, releaseDate, contentRating;
+playParams keys = isLibrary, kind, reporting, id (`i.xxxx`), reportingId, catalogId. 1976/2000 have `catalogId`; 1932/2000 have the ISRC inline via `relationships.catalog`.
+**No field links an API library song to anything Music.app reports locally** (local PersistentID / uniqueIdentifier / contentItemIdentifier). So the library-view case needs a metadata join; there is no way around that.
+Chosen approach (replaces history-matching and catalog search): `LibraryIndex` — look the playing track up *within the user's own library* by normalized title + artist (+ album, + duration ±1.5s when known);
+answer only if every fitting entry points to the same `catalogId`; otherwise refuse (ambiguous / not catalog-linked / not found) and submit without ISRC. No catalog search.
+Validation tooling: `melodiniq-probe --index` (full library, self-join statistics: for every library song, is the join unambiguous and correct?) and `--match-log <log>` (join the library-context tracks in a log).
+
+## Probe 3: full-library self-join (user-supplied, 2026-10-07)
+`melodiniq-probe --match-log …`: **4561 library songs** (46 pages after a transient 500 was retried), 4502 catalog-linked, 4380 with ISRC inline.
+Self-join (every library song matched on normalized title + artist + album + duration ±1.5s): **4500 unambiguous and correct (98.7%)**, 2 ambiguous, 59 not catalog-linked (1.3%), 0 not found.
+Library-context log 01: "Artist J – Song P" → catalog 1474354201, ISRC `JPU902202007` (matches the independent API lookup).
+`/v1/me/recent/played/tracks` items carry no timestamp/played-at field (keys: attributes{albumName, artistName, durationInMillis, isrc, name, playParams{catalogId,id,…}, …}, href, id, type) → history can supply IDs but cannot time or establish a listen.
+
+## Architecture direction (user proposal, 2026-10-07)
+Hold scrobbles until an ISRC is attached (ListenBrainz/last.fm accept delayed submissions with the original `listened_at`) and keep a persistent cache of known matches.
+Layers (most exact first): (1) adapter catalog ID → ISRC resolver; (2) `LibraryIndex` unambiguous join; (3) recently-played history as a tiebreaker for ambiguous cases and confirmation;
+persistent pending-listen queue + match cache in SQLite. History is not the primary source: no timestamps, and unknown behaviour for skips/repeats.
+
+## Implemented: enrichment pipeline (`Sources/Pipeline/`)
+Principle (user, 2026-10-07): the scrobbler is the source of truth for *what happened and when* (timing, repeats, skips); the Apple Music API only enriches *what the track is* (catalog ID, ISRC).
+- `ListenResolver`: adapter catalog ID → ISRC resolver (exact) · else match cache · else `LibraryIndex` (refresh on miss, 15-minute grace for just-added songs) · ambiguous → recently-played tiebreak (only if exactly one candidate appears) · else unmatched. No catalog search.
+- Outcomes: `resolved` | `unmatched(reason)` (definitive: noCatalogLink / ambiguous / notInLibrary / noISRC) | `retryLater` (transient: network, rate limit, auth, not signed in, grace period).
+- `ScrobblePipeline`: tracker `listen`s go into a persistent SQLite queue with their real `listened_at`; `processDue()` resolves + submits; transient failures back off 30s → 2m → 10m → 1h (capped) and never fall through to "unmatched".
+  `playing_now` is real-time and best-effort (ISRC only if it resolves immediately); never queued.
+- **Toggle:** `--submit-unmatched=yes|no` / `MELODINIQ_SUBMIT_UNMATCHED` (default yes). Applies only to *definitive* unmatched listens; "no" marks them `skipped` (kept in the queue table for audit).
+- State in `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + `track_matches` cache), `library-index.json` (24h, ≥10 min between forced refreshes), `isrc.sqlite`.
+- Submission is a dry-run printer (`DryRunSubmitter`); the real ListenBrainz client is not built yet.
+- Tests: 17 pipeline tests (fakes for ISRC lookup, library, history, submitter, clock).
+
+## First end-to-end live run with the pipeline (2026-10-07, log `logs/2026-10-07T19-11-53.975Z-live.jsonl`)
+5 tracks, 4 listens, all `submitted (ISRC …)`; thresholds exact (97.9s of 195s, 92.3s of 184s, 113.3s of 225s, 65.2s of 130s); `listened_at` = real start.
+Two of the five were library-view plays (local persistent IDs): "Yeah I Guess" and "Song L" → both resolved through `LibraryIndex` (2 rows in `track_matches`) with ISRCs consistent with the
+earlier recently-played excerpt (US3R42653899; SAME LA → catalog 1872819109). The other three carried catalog IDs directly. Queue: 4 done, 0 pending/skipped.
+Minor: `duration_ms` differs by ~20ms between `playing_now` (early adapter duration) and `single` (refined duration).
+
+## ListenBrainz-compatible submitter (user's own server)
+`ListenBrainzSubmitter` (`Sources/Pipeline/`): `POST {base}/1/submit-listens` with `Authorization: Token …`; base URL from `MELODINIQ_LB_URL` (accepts `https://host`, `…/`, `…/1`);
+plain http refused unless loopback (the token is sent on every request). Token: `MELODINIQ_LB_TOKEN`, else Keychain `com.melodiniq.listenbrainz` (set via `melodiniq-auth listenbrainz`, input hidden, validated with `GET /1/validate-token`; a server without that endpoint is saved as unverified).
+Error handling in the pipeline: 2xx done · 401/403 → reported loudly, retried on backoff, pass halted · 429 → pipeline-wide pause for `Retry-After` · 5xx/network → backoff 30s→1h · other 4xx (e.g. 400/422) → `failed` (kept in `pending_listens`, never retried, doesn't block others).
+`melodiniq-live` is dry-run unless `--live` is passed. Tests: 26 pipeline (incl. 6 submitter, 3 error-reaction); 95 total across the package.
+
+Plain-http servers (e.g. Tailscale): refused by default; allowed only for hosts named in `MELODINIQ_LB_ALLOW_HTTP_HOST` (comma-separated exact hosts; no auto-trust of `*.ts.net` or 100.64/10 — Funnel can expose a ts.net name publicly and 100.64/10 is also carrier-grade NAT space).
+Alternative that needs no opt-in: `tailscale serve` gives the server an HTTPS URL with a real certificate. Note for the future app: App Transport Security will need an exception for such a host.
+
+## Bug: duplicate submissions (found in live testing, fixed)
+Listens #5 and #8 were each submitted twice, 16ms apart. Cause: actor reentrancy. `processDue` awaits (ISRC lookup, network submit) mid-pass, so a second call
+(the 5-second timer overlapping the "threshold just crossed" call) re-entered, read the same still-`pending` row and sent it again.
+Fix: (1) one pass at a time per process (a call arriving mid-pass requests a re-run, so nothing is lost); (2) atomic per-row claim (`state='sending'`, compare-and-set in SQLite) so two processes sharing a database can't both send it; a claim never finished (crash) expires after 5 minutes.
+Tests (4, written first and confirmed failing with `["Streamed","Streamed"]` before the fix): concurrent passes, two pipelines on one database, listen queued mid-pass, abandoned claim recovery.
+Duplicates already stored on the server are identical (same `listened_at` and track) and must be removed there if the server doesn't dedupe.
+
+## Scenario 11 — repeat-one on a streamed, non-library song (log: `logs/2026-10-07T20-37-37.934Z-11-repeat-one-streamed.jsonl`; fixture `11-repeat-one-streamed`)
+"Song A" (Artist G, catalog 8285934474, 121.2s), repeat-one, 3 loops. **Confirms the repeat-one signals hold for catalog-context tracks.**
+```
+20:37:52.365 F contentItemIdentifier "13072::16414"  uniqueIdentifier 8285934474
+20:39:55.639 D "13072:1:16414" elapsedTime 0.0159     (no playerInfo)
+20:41:56.834 D "13072:2:16414" elapsedTime 0.0109     (no playerInfo)
+20:43:58.037 D "13072:3:16414" elapsedTime 0.0161     (no playerInfo)
+```
+Loop counter bumps, `playerInfo` silent, spacing 121.2s = duration. Tracker output: 4 `playing_now`, 3 `single` (each ~60.8s played, start times 121.2s apart). Last open assumption from Phase 1 is now verified.
+
+## Step 1 of the app plan: engine extraction (2026-10-07)
+Layers now: `PlaybackSource` (protocol, `MelodiniqCore`) → `MelodiniqEngine` (actor: tracker + pipeline, publishes `EngineEvent`s) → `EngineModel` (`@Observable`, for SwiftUI) / CLI printer.
+- `AdapterSource` (macOS only): owns the perl process (restart on exit, 2s delay), ordered line pipeline, `AdapterNormalizer`, 1s heartbeat, self-test, optional replayable recording. Missing adapter / failed self-test → `SourceStatus.unavailable` + a thrown `SourceError`.
+- `EngineConfiguration` is plain dependency injection; `EnvironmentConfiguration` builds it from env vars + Keychain (CLI). The app will build it from Settings + Keychain.
+- `melodiniq-live` is now a ~70-line shell around engine + source. Pipeline additions for the UI: `recentListens(limit:)`, `requeue(id:)` (retry failed/skipped).
+- Other editions plug in by implementing `PlaybackSource` (Mac App Store: public APIs; iOS: MusicKit). Everything downstream is shared.
+- **iOS compile check:** Tracker, ISRCResolver, MusicUser, Pipeline, MelodiniqCore all cross-compile for iOS (`swift build --triple arm64-apple-ios18.0 --sdk iphoneos`, objects verified `platform IOS`). Platforms declared: macOS 15, iOS 18.
+- Tests: 111 total (adds 12: engine with a fake source, retry-from-UI, observable model, and AdapterSource against a real child process: ordering of 100 lines, heartbeat, recording round-trip through LogReplay, restart, failed self-test, missing executable, stream shutdown).
+- Environment note: `xcodebuild` is currently broken on this Mac (Xcode 27.0 reports CoreSimulator 1051.55 older than 1171.7 and a CoreDevice plug-in load failure). Likely fixed by `xcodebuild -runFirstLaunch`; needed before an Xcode app target can be built.
+
+## Step 2: menu-bar app prototype (2026-10-07)
+- **MelodiniqUI** (portable SwiftUI): menu-bar popover (status header with queued/failed badges, now-playing card with a hand-drawn progress bar to the scrobble point, "Catalog ID" vs "Matching via library" chip, recent listens with Retry), History window (Table, filters, search, retry, copy Apple Music ID), Settings (General / Accounts), 4-step onboarding. System materials, semantic colours and SF Symbols only, so it follows appearance and accent colour.
+- **Design review without Figma:** `swift run ui-preview ui-snapshots` renders every screen with sample data to PNG, light and dark, by hosting each view in an off-screen key NSWindow. Found and fixed from the renders: truncated empty-state text, onboarding background seam, footer text size, the Apple-logo SF Symbol (restricted by Apple's guidelines), and AppKit `ProgressView` losing its tint when captured (replaced by a custom capsule bar). Limitation: system toggles/buttons render in inactive colours in these captures.
+- **App target** (`App/`, XcodeGen `project.yml`): LSUIElement menu-bar app; `AppController` builds the engine from Settings + Keychain, restarts it (debounced) when settings change, implements key import (`.p8` → Keychain, auto-fills Key ID from `AuthKey_<ID>.p8`), Apple Music sign-in (existing localhost MusicKit-JS flow, token verified with `/v1/me/storefront` before saving), ListenBrainz token save/test, launch at login (`SMAppService`).
+- **Playback helper bundled:** `scripts/build-adapter.sh` builds it universal (arm64 + x86_64), the build phase copies it to `Contents/Resources/adapter` and re-signs. Verified: bundle signature valid, adapter self-test exits 0 from inside the bundle, streams live data. The app launches and shows its menu-bar icon.
+- Not yet verified: the engine running inside the app end to end (needs the key imported through the UI), the real popover in the menu bar (verified via snapshots only), launch at login, Developer ID signing / notarization (does the perl loader still accept the helper when it is Developer-ID signed?).
+- ATS: `NSAllowsArbitraryLoads` is set so user-chosen plain-http servers work; plain http is still refused in code unless that exact host is allowed. App Store review would want that justified (or `NSAllowsLocalNetworking` + HTTPS-only).
+- Placeholders to replace: bundle ID `app.melodiniq.Melodiniq`, no app icon yet.
+
+## Editable strings (2026-10-07)
+All user-facing text (118 strings) lives in one plain file: `Sources/MelodiniqStrings/Resources/en.lproj/Localizable.strings`, grouped by screen, with an edit guide at the top. Keys are typed in `Str` (enum); `Strings` resolves them.
+- Placeholders are positional (`%1$@`, `%1$d`) so wording can be reordered.
+- **No-rebuild editing:** a copy at `~/Library/Application Support/melodiniq/Localizable.strings` overrides the built-in text per key and is re-read when it changes (next redraw). Edits whose placeholders differ from the original (which could crash the formatter), unknown keys, and unparseable files are ignored and reported (`Strings.overrideProblems`, os log category `strings`).
+- Preview wording without building the app: `swift run ui-preview out --strings my.strings`.
+- Tests (11): file ⇄ enum key sync, no empty texts, every template formats safely, placeholder parsing, UTF-8, override apply/reject/reload/removal. They caught two reload bugs in the first draft.
+- Covered: popover, history, settings, onboarding, app messages, playback-helper status. Not covered (still English in code): pipeline outcome details stored in the queue and shown as tooltips (`submitted (ISRC …)`, `will retry: …`), CLI output, sample data used by previews.
+- All 26 design renders are byte-identical before and after the change, except the History table's timestamps.
+
+## Native MusicKit access (no key shipped), 2026-10-07
+Requirement (user): end users must never supply an Apple developer token or key. The `.p8` cannot ship in an app (extractable), so the shipping path is Apple's MusicKit framework, which attaches developer and user credentials to requests for an app whose identifier has the MusicKit service.
+- `RequestAuthorizer` (ISRCResolver) makes the token step pluggable: `JWTAuthorizer` (signs from a `.p8`: developer/CLI mode) and `NativeAuthorizer` (adds nothing). `ISRCResolver` and `AppleMusicUserAPI` take an authorizer; the old initializers still work.
+- `MusicKitBridge`: `MusicKitTransport` (an `HTTPTransport` over `MusicDataRequest`; on API errors it returns `error.originalResponse`, so status handling is unchanged) and `NativeAppleMusic` (authorization status/request, storefront).
+- Settings: `AppleAccessMode` (`nativeMusicKit` | `developerKey`; default stays developerKey until native is verified), Accounts shows a single "Connect Apple Music…" row in native mode. `connectNativeAppleMusic()` requests access, then proves the credential path with a real catalog lookup (ISRC of 1474354201) before reporting success.
+- MusicKit API surface verified in the macOS 27 SDK interface (`MusicDataRequest(urlRequest:)`, `response()`, `Error.status/originalResponse`, `MusicAuthorization.request()`); everything cross-compiles for iOS (ISRCResolver, MusicUser, MusicKitBridge, Strings, Pipeline, Core, **UI**).
+- Signing: `App/Base.xcconfig` (defaults, ad-hoc) includes the untracked `App/Local.xcconfig` (bundle ID, team, automatic signing; see `Local.xcconfig.example`). `NSAppleMusicUsageDescription` added to Info.plist.
+- **Unverified (needs a build signed with the user's team and an identifier that has the MusicKit service):** that the system vends a developer token to this app, and in particular for a Developer ID-signed, non-sandboxed build outside the App Store. This Mac currently has no code-signing identities. Fallbacks if direct distribution is refused: a small token-signing service, or an App Store build.
+
+## First native-MusicKit probe on a signed build (2026-10-07)
+Signed with team ABCDE12345 (Xcode auto-created an Apple Development certificate via `-allowProvisioningUpdates`), bundle ID `com.example.Melodiniq`, hardened runtime, no embedded provisioning profile.
+```
+authorization before: .notDetermined      <- system sheet appeared (Info.plist usage string works)
+authorization after:  .authorized
+result: Access was granted, but a test lookup failed: .developerTokenRequestFailed
+```
+So user authorization works; **Apple did not issue a developer token to this app identity.** System logs hide the reason (`<private>`); no provisioning profile exists locally (Xcode created only the certificate).
+Hypotheses, most likely first: (1) the MusicKit app service is not enabled on the identifier in the developer portal; (2) it is enabled but this build carries no provisioning profile/capability that proves it (a Mac app signed with a development certificate and no profile); (3) propagation delay after enabling; (4) Developer-ID/non-store builds are not eligible for token vending (unproven).
+Re-run after any change: `scripts/probe-musickit.sh` (rebuilds, runs `Melodiniq --probe-musickit`, prints the verdict).
+
+### What "Media Library" in Xcode is (checked in Xcode's own files, 2026-10-07)
+Xcode has no "MusicKit" capability. The "Media Library" row is the *privacy usage-description* entry for `NSAppleMusicUsageDescription` (DVTCorePlistStructDefs: "Privacy - Media Library Usage Description"); it writes an Info.plist string, not an entitlement. We already ship that string, which is why the authorization sheet worked. Xcode's cached copy of the portal capability list (211 entries) contains no MusicKit entry either: MusicKit is a portal **App Service** (identifier → App Services tab), configured only on Apple's side.
+Observation: the dev-signed Mac build has no provisioning profile, so its signature carries only `get-task-allow`, with no `application-identifier` / `team-identifier` entitlements (those come from a profile). If MusicKit's token request identifies the app through those entitlements, a profile will be required (e.g. a manual Mac development profile for the identifier, or a profile-requiring capability). Untested; first confirm the App Service is enabled.
+Note: `scripts/probe-musickit.sh` regenerates the Xcode project, so entitlements added through Xcode's UI are overwritten; put them in `App/project.yml` (`entitlements.properties`).
+
+## Native MusicKit VERIFIED on a signed build (2026-10-07)
+After MusicKit was enabled under the identifier's App Services (portal), the same probe that had failed with `.developerTokenRequestFailed` passed minutes later (propagation delay was the cause; the missing-profile hypothesis was wrong):
+```
+authorization: .authorized
+catalog lookup via MusicKit: OK (an ISRC came back)
+library songs (+catalog): OK            recently played: OK
+playback helper (bundled, in the signed app): starting → running
+```
+Works for a **development-signed, non-sandboxed Mac app with no provisioning profile and no entitlements** (bundle `com.example.Melodiniq`, team ABCDE12345). No key, token or Keychain item is needed for Apple Music in this mode.
+- Default access mode is now `nativeMusicKit`. The app starts its engine on its own (`engine started (dryRun=false …)`) with nothing configured except Apple Music access.
+- Bug found by launching normally: a Keychain permission prompt (items created by the CLI binary) silently blocked `start()`. Fixed: setup now reads only the Keychain items the mode needs (native: none for Apple; the ListenBrainz token only once a server URL is set). Items the app creates itself do not prompt; ones created by the CLI prompt once ("Always Allow").
+- Still unverified: a **Developer ID**-signed (and notarized) build getting tokens, i.e. whether direct distribution works; the app submitting to a real server; scrobbling real playback end to end inside the app.
+
+## Keychain password prompts (reported by user: "fifteen times"), fixed 2026-10-07
+**Cause (from securityd logs and a keychain attribute dump, not guessed):** 40 prompts in 45 minutes. The Apple Music web-sign-in token item (`com.melodiniq.musickit`) had been created by the ad-hoc-signed CLI, and its ACL trusted *ten old builds by cdhash*; every rebuild of the app is a stranger to it. The app also (a) shared Keychain items with the CLI, (b) re-read secrets on every engine restart (every settings change restarts the engine), and (c) loaded secret data just to answer "is it saved?".
+**Fix:**
+- In native mode the app reads **no** Apple secrets. (First fix: setup reads only what the mode needs.)
+- `UserTokenStore.exists()` is attribute-only (`kSecReturnAttributes`, no data) and never prompts; setup status uses it exclusively.
+- `CachedUserTokenStore`: each secret costs at most one Keychain read per process.
+- The app uses **its own** Keychain items, namespaced by bundle ID (`com.example.Melodiniq.listenbrainz`, …); the CLI keeps `com.melodiniq.*`. An item the app creates is trusted by the app's later builds.
+- Verified on the real Keychain across a real rebuild: build A created an item, build B (different binary) read it in 0.01s, **0 prompts** in the system log. 10 new tests (setup status never reads secret data in either mode; native mode touches no Apple secrets; server token untouched until a URL exists; 5 engine rebuilds read each secret once; dry run never reads the server token; separate namespaces; cache semantics; Keychain `exists()` is attribute-only).
+Consequence: the app does not see tokens stored by the CLI. Enter the server token once in Settings (the app then owns it). CLI builds are ad-hoc signed, so the CLI itself still prompts after being rebuilt; use env vars (`MELODINIQ_LB_TOKEN`, `MELODINIQ_AM_USER_TOKEN`) for CLI use during development.
+
+## Round of UI/product changes requested by the user (2026-10-07)
+1. **History tabs spacing.** My earlier renders had no toolbar, so this was invisible to me. Rendering the real titled window showed the native segmented control sizing every segment to its widest label (cramped "Needs attention", loose "All"/"Queued") and a clipped search prompt. Replaced with `FilterTabs` (even padding, selected pill, light and dark checked); title hidden via `.windowToolbarStyle(.unified(showsTitle: false))`; search prompt shortened to "Search history".
+2. **"Matching via library / Catalog ID" chip removed** (and its two strings).
+3. **Icons removed from the menu-bar dropdown footer** (Open History / Settings… / Quit). Status icons on the recent rows were kept (they carry meaning); easy to remove too if that is what was meant.
+4. **Album artwork.** It was never pulled: the UI always drew a placeholder and the playback helper was started with `--no-artwork`. The helper does deliver cover art (verified: a JPEG, ~340K base64, with a MIME type). Now: `AdapterSource(includeArtwork: true)` in the app (CLI stays off), `TrackInfo.artworkData` (in memory only, excluded from the persisted queue JSON), artwork that arrives after the title is announced as a `trackUpdated`, a new track never inherits the previous cover, and `ArtworkView` decodes once and caches. Verified by unit tests and a rendered cover; **not yet seen with real Music playback.**
+5. **Dry run removed** from the app (setting, UI, strings). With no server configured the engine runs and listens wait in the queue (`NoServerSubmitter` fails them as transient); `retryPendingNow()` runs on every engine start, so adding a server sends the backlog immediately instead of after a backoff of up to an hour. The CLI keeps its dry-run printer.
+6. **Developer-key / `.p8` entry removed** from the app: no key import, no manual sign-in, no mode picker; `Secrets` holds only the server token; `AppSettings` lost the key/team/storefront/mode/dry-run fields; storefront now comes from the Apple account. The JWT path stays only in the CLI.
+7. **Strings pulled from Application Support.** 15 keys differed from the shipped file: 12 were genuine edits (merged into `en.lproj/Localizable.strings`); 3 (`onboarding.step1.body`, `app.setup.needsKey`, `onboarding.step3.body.needsKey`) were stale copies of text I had since rewritten, not edits, and were not merged. Two keys were renamed (`…needsKey` → `…needsAppleMusic`), 24 keys for removed features were deleted, and one sentence that still mentioned Dry Run was reworded. The Application Support file now equals the canonical one (previous version saved as `Localizable.strings.bak-<time>`).
+Tests that hard-coded the old wording were rewritten to compare against the shipped file, so editing strings can no longer break them. Suite: all green.
+
+### Status row ("Waiting for Activity") only when idle (2026-10-07)
+The row reflected the playback helper's state, so "Waiting for Activity" showed even mid-song. Now: while a song is playing and the helper is healthy the row is hidden; it shows when nothing is playing (a paused song counts), always for real problems (starting / reconnecting / can't connect), and the failed/queued badges still appear on their own. Key renamed `popover.status.running` → `popover.status.waiting` (also in the Application Support copy). Verified by renders (playing, playing with badges, idle) and tests.
+
+### History tabs, second attempt (2026-10-07): verify against the REAL window
+The first fix was checked only in the off-screen harness, which renders a flat toolbar; the real app uses the glass toolbar that wraps every item in its own capsule, so the custom tabs ended up as a capsule inside a capsule with uneven padding. Lesson: for toolbar/window chrome, capture the actual window (`Melodiniq --open-history`, then `screencapture -l <CGWindowID>`), not the harness.
+Fix: the filter tabs are now a strip at the top of the content (not a toolbar item), with identical padding on every label; the redundant divider was removed. Search and Retry stay in the (native) toolbar. Verified on the real window.
+
+### History tabs, third attempt: back to the native Liquid Glass segmented control (2026-10-07)
+User wanted the original system tabs, just spaced properly. Root cause of the original cramped look: a forced `.frame(width: 300)` on a control whose segments are all as wide as the widest label. Now: native `.pickerStyle(.segmented)` in the toolbar (system glass, animation), `.fixedSize()`, and each label padded with an em space on both sides so the widest segment has room. Custom `FilterTabs` removed. Verified on the real window, active state.
+
+## Developer ID check (2026-10-07): direct distribution WORKS for MusicKit
+Archived a Release build and exported it with `method = developer-id` (`xcodebuild -exportArchive -allowProvisioningUpdates`; team type Individual, user is Account Holder). Xcode obtained a cloud-managed **Developer ID Application** signature: no local Developer ID identity appears in the Keychain.
+- App: `Authority=Developer ID Application: … (ABCDE12345)`, hardened runtime (`flags=0x10000(runtime)`), secure timestamp; `codesign --verify --deep --strict` valid.
+- **The nested playback helper (framework + test client under `Resources/adapter`) was re-signed with Developer ID by the export**, so no extra signing step is needed.
+- Gatekeeper: `rejected, source=Unnotarized Developer ID`: expected before notarization (the locally built copy has no quarantine attribute, so it launches).
+- **Probe on the Developer ID build:** authorization `.notDetermined → .authorized` (macOS asks again for a new signing identity), MusicKit catalog lookup returned an ISRC, library and recently-played OK, playback helper `starting → running`. **Apple vends MusicKit tokens to a Developer ID–signed, non-sandboxed Mac app. Direct distribution is viable.**
+- Side effect: the Developer ID build is a different signing identity than the development build, so it is not trusted by the Keychain item the dev build created (server token); 2 Keychain prompts appeared when it started. Shipped users only ever have one signing identity (no prompts); on the developer's machine, answer "Always Allow" once for each build flavour.
+- `scripts/release.sh`: archive → export → verify signatures (app and nested helper) → notarize → staple → Gatekeeper check → DMG. Verified up to the notarization step; **notarization itself not yet run** (needs credentials: `xcrun notarytool store-credentials melodiniq-notary`, an Apple ID app-specific password; stored in the Keychain, never in the repo).
+- Bugs found in the script while testing it: `codesign -dv` needs `--verbose=2` to print the authority; `| grep -q` under `pipefail` fails spuriously (SIGPIPE), so output is captured first.

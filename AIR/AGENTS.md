@@ -1,0 +1,104 @@
+# Melodiniq: guide for AI agents (and humans in a hurry)
+
+Melodiniq scrobbles **Apple Music playback on macOS** to a **ListenBrainz-compatible server**, with an **exact catalog ID and ISRC** on every
+scrobble. It is a menu-bar app (SwiftUI, macOS 15+) plus a portable Swift package that is meant to carry an iOS app later.
+
+- Human overview: [README.md](README.md) · Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Workflow: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- Why things are the way they are: [docs/DECISIONS.md](docs/DECISIONS.md) · Raw evidence and experiment log: [FINDINGS.md](FINDINGS.md) · Original brief: [BRIEF.md](BRIEF.md)
+
+## The one-paragraph model
+The **scrobbler is the source of truth for what happened and when** (real play time, repeats, skips, pauses). The **Apple Music API only enriches
+what the track is** (catalog ID, ISRC). Nothing from the API ever decides whether a listen occurred. A *source* turns Music.app activity into
+`PlaybackEvent`s; a pure *tracker* decides when a listen happened; a persistent *pipeline* enriches it and submits it. Listens are queued with their
+real `listened_at`, so outages and slow lookups lose nothing.
+
+## Hard rules (each one cost something to learn)
+1. **Never ship, store or ask for an Apple developer key/token in the app.** Apple Music access in the app is native MusicKit only
+   (`MusicKitBridge`); Apple supplies the credentials. The `.p8`/JWT path (`JWTAuthorizer`, `melodiniq-auth`, `EnvironmentConfiguration`) exists for the **CLI only**.
+2. **No catalog text search to find ISRCs.** The owner does not trust fuzzy matching. Catalog-context plays carry the exact catalog ID; library-view plays
+   are resolved by `LibraryIndex` (exact-field lookup inside the user's own library, refuse if ambiguous); history is only a tiebreaker. Unresolvable
+   listens follow the *submit-unmatched* setting; they are never guessed.
+3. **Keychain: never read secret data just to check presence.** Use `UserTokenStore.exists()` (attribute-only, never prompts). Read each secret at most
+   once per process (`CachedUserTokenStore`). The app uses its **own** items under its bundle-ID namespace; the CLI uses `com.melodiniq.*`. Reading an item
+   another binary created makes macOS demand the login password, and rebuilt/differently-signed builds are "other binaries" (this produced 40 prompts once).
+4. **No user-facing string literals in code.** Text lives in `Sources/MelodiniqStrings/Resources/en.lproj/Localizable.strings` with typed keys in `Str.swift`
+   (a test enforces the two stay in sync). The owner hand-edits wording, including via an override file in Application Support. Tests must never hard-code wording.
+5. **Window and toolbar visuals must be verified on the REAL window**, not the `ui-preview` harness (it cannot render the macOS 26+ glass toolbar).
+   See "Verification" below.
+6. **The tracker is pure.** It takes events with their own timestamps; it never reads the wall clock. Heartbeat ticks come from the source.
+7. **The app has no dry-run mode and no developer-key UI** (removed on purpose). With no server configured, listens queue and are sent when one is added.
+8. **The playback helper is a private-API workaround** (see below). Keep everything adapter-specific behind `PlaybackSource` / `AdapterNormalizer`.
+9. **Disclose anything that changes the owner's machine or accounts**: certificates, App ID services, Keychain items, `defaults delete`, installed tools.
+   Never ask for passwords/tokens in chat; have the owner run credential commands in their own terminal.
+10. **Do not commit secrets or personal data.** Ignored on purpose: `App/Local.xcconfig` (bundle ID/team), `build/`, `logs/`, `vendor/`, `*.p8`, `.env`, `ui-snapshots/`.
+    Note `Tests/TrackerTests/Fixtures/*.jsonl` are **real listening sessions** (titles, artists, local library IDs); fine while private, scrub before going public.
+
+## Repo map (SwiftPM targets, `Sources/<name>`)
+| Target | Role | Platforms |
+|---|---|---|
+| `Tracker` | `TrackInfo`, `PlaybackEvent`, `AdapterNormalizer` (adapter JSON → events), `PlaybackTracker` (events → `playingNow` / `listen`), `ScrobbleEngine` (normalizer+tracker, used by replay), `LogReplay`, `ListenBrainzPayload` | portable |
+| `ISRCResolver` | `ISRCResolver` (catalog ID → ISRC, SQLite cache), `RequestAuthorizer` (`JWTAuthorizer` / `NativeAuthorizer`), `DeveloperTokenGenerator` (CLI), `HTTPTransport` | portable |
+| `MusicUser` | `AppleMusicUserAPI` (`/v1/me/...`, paging, retry), `LibraryIndex`, Keychain token stores, web sign-in server (CLI) | portable |
+| `MusicKitBridge` | `MusicKitTransport` (an `HTTPTransport` over `MusicDataRequest`), `NativeAppleMusic` | Apple platforms |
+| `Pipeline` | persistent queue (SQLite), `ListenResolver`, `MatchCache`, `ScrobblePipeline`, `ListenBrainzSubmitter`, providers | portable |
+| `MelodiniqStrings` | `Strings`, `Str`, override-file logic | portable |
+| `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
+| `AdapterSource` | the macOS `PlaybackSource`: runs the helper process, heartbeat, restart | macOS only |
+| `MelodiniqUI` | SwiftUI screens (popover, history, settings, onboarding), preview data | portable |
+| executables | `melodiniq-live` (CLI driver), `melodiniq-auth`, `melodiniq-probe`, `resolve-isrc`, `dry-run`, `ui-preview` (screen renders), `spike-logger` (evidence logger) | macOS |
+
+The Xcode app lives in `App/` (generated from `App/project.yml` with XcodeGen; the `.xcodeproj` is not committed). It is a thin shell: `AppController` wires
+settings/Keychain/engine and implements `AccountsActions`; everything else is in the package.
+
+## Commands
+```bash
+swift build && swift test                       # package + all tests (should be green; keep it green)
+swift run ui-preview ui-snapshots                # render every screen to PNG (light+dark) from sample data
+swift run melodiniq-live [--live]                # CLI scrobbler (dry-run printer unless --live); needs MELODINIQ_* env
+./scripts/fetch-adapter.sh && ./scripts/build-adapter.sh   # once: playback helper (vendor/ + build/adapter/)
+cd App && xcodegen generate && xcodebuild -project Melodiniq.xcodeproj -scheme Melodiniq -configuration Debug \
+  -derivedDataPath ../build/xcode -allowProvisioningUpdates build
+scripts/probe-musickit.sh                        # signed-build check: MusicKit auth + catalog/library/history + helper
+scripts/release.sh                               # Developer ID export, notarize, staple, DMG
+```
+Full setup (signing values, MusicKit service, notarization profile): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Verification: what "done" means here
+- `swift test` passes. New behaviour has a test; **regressions get a test written first and watched failing** (the duplicate-submission and Keychain bugs both did).
+- Replayable evidence beats reasoning: real adapter logs live in `Tests/TrackerTests/Fixtures` and drive the tracker tests. Record new scenarios with
+  `spike-logger` or `melodiniq-live` (it records `logs/*-live.jsonl`).
+- UI: render with `ui-preview` for content/states, then **capture the real window** for chrome: launch `Melodiniq --open-history` (dev flag), find its
+  CGWindowID (`CGWindowListCopyWindowInfo`), `screencapture -x -o -l <id>`, and read the image. Activate the app first or the glass renders flat/inactive.
+- Anything involving MusicKit, Keychain, Local Network, signing or notarization can only be verified in a **signed build on a real machine**; say so
+  when you could not.
+- Report faithfully: if a check is unrun or a hypothesis unproven, say that plainly.
+
+## Conventions
+- Swift tools 5.9, language mode 5, macOS 15 / iOS 18 floor. Portable targets must keep cross-compiling for iOS:
+  `swift build --target <T> --triple arm64-apple-ios18.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"` (Xcode's `xcodebuild` is not needed for this).
+- Public types crossing actors are `Sendable`. UI state is `@MainActor @Observable`. Prefer small inspectable pieces over frameworks.
+- Persistence: SQLite via the system library (`SQLiteDB` in `Pipeline`, one shared store). No third-party Swift dependencies.
+- Diagnostics: `os.Logger` subsystem `app.melodiniq`. Use `.notice` for things you need in `log show` (`.info` needs `--info`); note zsh shadows `log`, use `/usr/bin/log`.
+- Comments explain *why*, especially anything learned from a failure.
+
+## Gotchas (symptom → cause → fix)
+| Symptom | Cause | Fix |
+|---|---|---|
+| MusicKit `.developerTokenRequestFailed` | MusicKit App Service not enabled on the identifier, or just enabled (propagation takes minutes) | Portal → Identifiers → App Services → MusicKit; wait; `scripts/probe-musickit.sh`. No profile/entitlement is needed |
+| `unsatisfied (Local network prohibited)`, error -1009 on a 192.168.x/10.x server | Missing `NSLocalNetworkUsageDescription`; macOS blocks silently | Already in `project.yml`; user must Allow the prompt / System Settings → Local Network |
+| Repeated Keychain password prompts | See hard rule 3; or switching between differently-signed builds | Namespaced items, `exists()`, cache; "Always Allow" once per build flavour |
+| Crash `dispatch_main` after an `await` in `main.swift` | `dispatchMain()` traps after a real suspension | `await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in }` |
+| Duplicate scrobbles | `processDue` is reentrant at every `await` | Single pass guard + atomic row claim (already in `ScrobblePipeline`; keep it) |
+| zsh script: `for f in $VAR` iterates once | zsh does not word-split unquoted variables | Use arrays; `\| grep -q` under `pipefail` trips on SIGPIPE, capture output first |
+| `playing: true` but silence | Adapter reports `playing` before audio; buffering can take ~10 s | Key on `playbackRate > 0`; start `listened_at` there |
+| Same song queued twice looks like one track | New item arrives as a *diff*, not a full payload | Detect boundaries by `contentItemIdentifier`, never by title |
+| Adapter `timestamp` is whole seconds | Truncated by the helper | Anchor positions on receipt time |
+| Release script edit mid-run corrupts it | zsh reads scripts incrementally | Don't edit a running script |
+
+## Things that look reasonable but are wrong here
+- Adding a "search the catalog by title/artist" fallback. (Rule 2.)
+- Putting the `.p8` in the app, an env var, or a UI field for end users. (Rule 1.)
+- Re-reading Keychain secrets on settings changes or to render status. (Rule 3.)
+- Hard-coding wording in tests or views. (Rule 4.)
+- Calling a toolbar/window change finished from a harness render. (Rule 5.)
+- Reading wall-clock time inside `PlaybackTracker`. (Rule 6.)

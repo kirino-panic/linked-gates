@@ -1,0 +1,86 @@
+# Development guide
+
+## Prerequisites
+- macOS 15+ (developed on macOS 27 / Xcode 27), Swift 6.x toolchain (package uses tools-version 5.9, language mode 5).
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`.
+- An Apple Developer account for the app: a registered identifier with the **MusicKit** App Service enabled (see below). The package, tests and CLI need none of this.
+- A ListenBrainz-compatible server and a user token to submit to (the CLI prints payloads without one).
+
+## First-time setup
+```bash
+./scripts/fetch-adapter.sh          # clones the playback helper source into vendor/ at the pinned commit (BSD-3; see THIRD_PARTY_NOTICES.md)
+./scripts/build-adapter.sh          # compiles it (universal if the SDK allows) into build/adapter/ and runs its self-test
+swift build && swift test           # everything should pass
+```
+**The app** (menu-bar, `App/`):
+1. In the developer portal: Identifiers → your bundle ID → **App Services → MusicKit** ✓. After enabling, token vending can take several minutes to start working.
+2. `cp App/Local.xcconfig.example App/Local.xcconfig` and set `PRODUCT_BUNDLE_IDENTIFIER`, `DEVELOPMENT_TEAM`, `CODE_SIGN_STYLE = Automatic`, `CODE_SIGN_IDENTITY = Apple Development`. (Untracked on purpose.)
+3. Be signed in to Xcode with that team (Settings → Accounts); `-allowProvisioningUpdates` lets `xcodebuild` create the development certificate.
+4. Build and run:
+   ```bash
+   cd App && xcodegen generate && xcodebuild -project Melodiniq.xcodeproj -scheme Melodiniq -configuration Debug \
+     -derivedDataPath ../build/xcode -allowProvisioningUpdates build
+   open ../build/xcode/Build/Products/Debug/Melodiniq.app
+   ```
+5. First run: *Connect Apple Music* (macOS shows an Allow sheet), then the server URL and token. Plain-http servers need the per-host toggle; a server on the local
+   network (192.168.x, 10.x, `.local`) additionally needs macOS **Local Network** access (an Allow prompt on first connection).
+`scripts/probe-musickit.sh` rebuilds and runs the signed app's self-check (authorization, a MusicKit catalog lookup, library, history, the bundled helper) and prints a verdict.
+
+## Day to day
+| Task | How |
+|---|---|
+| Run all tests | `swift test` (filters: `--filter TrackerTests`, `--filter testName`) |
+| Check iOS portability of a target | `swift build --target Pipeline --triple arm64-apple-ios18.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"` |
+| See every screen with sample data | `swift run ui-preview ui-snapshots` then open the PNGs (`--strings my.strings` previews wording edits) |
+| Look at the real History window | `Melodiniq --open-history`, then capture it (see "Verifying UI") |
+| Run the CLI scrobbler | `swift run melodiniq-live [--live] [--submit-unmatched=yes\|no] [--events] [--no-record]` |
+| Replay a recorded session | `swift run dry-run [--events] [--isrc id=ISRC] [--resolve] logs/<file>.jsonl` |
+| Record a scenario to the evidence format | `swift run spike-logger <label>` (writes `logs/<time>-<label>.jsonl`; Enter adds a mark) |
+| Look up ISRCs | `swift run resolve-isrc <catalogID>...` or `--from-log <file>` |
+| Probe the user's library/history | `swift run melodiniq-probe --index` / `--match-log <file>` / `--watch` |
+| Diagnose Keychain trust across rebuilds | `Melodiniq --probe-keychain [--cleanup]` (creates/reads/deletes a throwaway item) |
+
+### CLI environment
+`MELODINIQ_AM_KEY_PATH` / `_KEY_ID` / `_TEAM_ID` (MusicKit `.p8`; `APPLE_MUSIC_*` is accepted as a fallback), `_STOREFRONT`, `_CACHE_PATH`, `MELODINIQ_AM_USER_TOKEN`
+(Music User Token; otherwise Keychain via `melodiniq-auth`); `MELODINIQ_LB_URL`, `MELODINIQ_LB_TOKEN`, `MELODINIQ_LB_ALLOW_HTTP_HOST` (comma-separated exact hosts),
+`MELODINIQ_SUBMIT_UNMATCHED`; `ADAPTER_DIR` (default `./vendor/mediaremote-adapter`). `melodiniq-auth` subcommands: *(none)* web sign-in, `status`, `logout`,
+`listenbrainz`, `listenbrainz-logout`. The CLI's Keychain items are `com.melodiniq.*`; the app's are namespaced by its bundle ID.
+
+## Tests and fixtures
+- Replay tests drive the real tracker with **recorded adapter sessions** (`Tests/TrackerTests/Fixtures/NN-*.jsonl`, one per scenario in [FINDINGS.md](../FINDINGS.md)).
+  To add one: record with `spike-logger`/`melodiniq-live`, copy the file into `Fixtures/`, assert on `LogReplay` results.
+- Time-dependent code takes injected clocks/`now` closures; pipeline tests use fakes (`FakeISRC`, `FakeLibrary`, `FakeSubmitter`) and in-memory SQLite.
+- Tests that touch the real Keychain use unique service names, clean up, and `XCTSkip` if the Keychain is unavailable.
+- Anything that needs MusicKit, Local Network, a signed identity or notarization can't run in `swift test`; use the probes on a signed build.
+- Fixtures are real listening data (titles, artists, local library IDs). Fine in a private repo; scrub before publishing.
+
+## Strings (all UI wording)
+`Sources/MelodiniqStrings/Resources/en.lproj/Localizable.strings` is the single source for text; keys are typed in `Str.swift` (`Str.someKey.text`, `.with(args…)`; placeholders are
+positional `%1$@`/`%1$d`). A test requires every key to exist in both places and every template to format safely. To try wording without rebuilding, copy the file to
+`~/Library/Application Support/melodiniq/Localizable.strings` and edit that copy: it overrides per key, re-reads on change, and ignores edits whose placeholders differ
+from the original (a mismatch could crash the formatter) or that don't parse (see `Strings.overrideProblems`). When merging the owner's edits back, **compare against the
+shipped text at the time they copied it**: untouched stale copies of text you've since changed must not overwrite your newer wording.
+
+## Verifying UI
+1. `swift run ui-preview ui-snapshots` renders screens (light/dark) hosted in an off-screen key window. Good for content, states, spacing inside views, and artwork.
+2. It **cannot** reproduce window chrome (the macOS 26+ glass toolbar wraps each toolbar item in a capsule). For toolbars/titlebars: build the app, activate it, open the window
+   (`Melodiniq --open-history`), get its window ID (`CGWindowListCopyWindowInfo`, owner "Melodiniq") and run `screencapture -x -o -l <id> out.png`.
+   An inactive window renders flat; run `osascript -e 'tell application "Melodiniq" to activate'` first.
+3. Look at the result. Say what you could not see.
+
+## Signing and release
+- Dev builds: Apple Development certificate (automatic). Release: Developer ID, cloud-signed by `xcodebuild -exportArchive` (no local Developer ID identity is needed; the export
+  re-signs the bundled helper too). `scripts/release.sh` runs archive → export → verify → notarize → staple → Gatekeeper check → DMG and generates its export options from
+  `DEVELOPMENT_TEAM` in `App/Local.xcconfig`.
+- One-time notarization credentials (kept in the Keychain, never in the repo): `xcrun notarytool store-credentials melodiniq-notary` (Apple ID, team ID, app-specific password).
+  `SKIP_NOTARIZE=1` stops after the signature checks; `NOTARY_PROFILE=name` selects another profile.
+- First notarization of a new account can take a long time. Don't edit `release.sh` while it runs (zsh reads scripts incrementally).
+- A dev build and a release build are different signing identities: the Keychain asks once for each ("Always Allow").
+
+## Diagnostics
+```bash
+/usr/bin/log show --last 10m --info --debug --predicate 'subsystem == "app.melodiniq"' --style compact     # not `log`: zsh shadows it
+Melodiniq --probe-musickit                       # writes ~/Library/Application Support/melodiniq/musickit-probe.txt
+sqlite3 ~/Library/Application\ Support/melodiniq/pipeline.sqlite "select id,state,outcome from pending_listens order by id desc limit 10"
+```
+Resetting app state: `defaults delete <bundle id>` (settings), delete the app's Keychain item (service `<bundle id>.listenbrainz`), remove files under Application Support.

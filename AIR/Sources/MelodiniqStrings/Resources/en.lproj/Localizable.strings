@@ -1,0 +1,136 @@
+/*
+  Melodiniq: all user-facing text.
+
+  HOW TO EDIT
+  - Change anything to the right of the "=". Keep the quotes and the trailing semicolon.
+  - Do not change the keys (to the left of the "=").
+  - %1$@ and %1$d are placeholders that Melodiniq fills in (a time, a host name, a count...). Keep every placeholder
+    a string already has, exactly once. You may move it within the sentence. A text whose placeholders were changed is ignored.
+  - Use \" for a literal double quote and \n for a line break.
+
+  TRY WITHOUT REBUILDING
+  Copy this file to  ~/Library/Application Support/melodiniq/Localizable.strings  and edit that copy. Anything you put there
+  replaces the built-in text the next time a screen redraws (reopen the window or popover). Delete a line to go back to the
+  built-in text for that key. A file that can't be parsed is ignored.
+*/
+
+/* ---- Shared words ---- */
+"common.retry" = "Retry";
+"common.save" = "Save";
+"common.test" = "Test";
+"common.back" = "Back";
+"common.continue" = "Continue";
+
+/* ---- Status of a scrobble (History rows, popover rows) ---- */
+"listen.status.submitted" = "Submitted";
+"listen.status.submittedNoISRC" = "Submitted, no ISRC";
+"listen.status.waiting" = "Waiting";
+"listen.status.retrying" = "Will retry";
+"listen.status.failed" = "Failed";
+"listen.status.notSubmitted" = "Not submitted";
+
+/* ---- Now-playing card. %1$@ is a time such as 1:52; %1$d is a number ---- */
+"nowplaying.paused" = "Paused";
+"nowplaying.scrobbled" = "Scrobbled";
+"nowplaying.scrobblesAt" = "Scrobbles at %1$@";
+"nowplaying.empty.title" = "Nothing playing";
+"nowplaying.empty.message" = "Play something in Apple Music and it will appear here.";
+"nowplaying.a11y.progress" = "Progress to scrobble";
+"nowplaying.a11y.percent" = "%1$d percent";
+
+/* ---- Menu-bar popover. %1$d is a count ---- */
+"popover.status.waiting" = "Waiting for Activity";
+"popover.status.starting" = "Starting…";
+"popover.status.restarting" = "Reconnecting…";
+"popover.status.unavailable" = "Can’t connect to Music.app";
+"popover.badge.failed" = "%1$d failed";
+"popover.badge.queued" = "%1$d queued";
+"popover.recent.header" = "RECENT";
+"popover.recent.empty" = "Your scrobbles will show up here.";
+"popover.footer.history" = "Open History";
+"popover.footer.settings" = "Settings…";
+"popover.footer.quit" = "Quit Melodiniq";
+
+/* ---- History window ---- */
+"history.window.title" = "Melodiniq History";
+"history.filter.label" = "Show";
+"history.filter.all" = "All";
+"history.filter.attention" = "Needs attention";
+"history.filter.queued" = "Queued";
+"history.column.track" = "Track";
+"history.column.album" = "Album";
+"history.column.listened" = "Listened";
+"history.column.result" = "Result";
+"history.menu.retry" = "Retry";
+"history.menu.copyID" = "Copy Apple Music ID";
+"history.toolbar.retry" = "Retry";
+"history.toolbar.retry.help" = "Retry selection";
+"history.search.prompt" = "Search history";
+"history.empty.none.title" = "No scrobbles yet";
+"history.empty.none.message" = "Songs you play in Apple Music will be listed here.";
+"history.empty.filtered.title" = "Nothing matches";
+"history.empty.filtered.message" = "Try another filter.";
+
+/* ---- Settings window ---- */
+"settings.tab.general" = "General";
+"settings.tab.accounts" = "Accounts";
+"settings.section.scrobbling" = "Scrobbling";
+"settings.section.system" = "System";
+"settings.unmatched.title" = "Allow scrobbling of local files";
+"settings.unmatched.detail" = "Local files and songs that can’t be linked to the Apple Music catalog are sent with basic metadata only. Turn off to skip them.";
+"settings.login.title" = "Open Melodiniq at login";
+
+/* ---- Accounts (Settings and onboarding). %1$@ is a host name ---- */
+"accounts.apple.header" = "Apple Music";
+"accounts.apple.native.connected" = "Connected";
+"accounts.apple.native.notConnected" = "Not connected";
+"accounts.apple.native.connect" = "Connect Apple Music…";
+"accounts.apple.native.reconnect" = "Reconnect…";
+"accounts.apple.footer" = "Used only to enrich metadata, and to recognize songs played from your library. No modifications to your library are made.";
+"accounts.apple.account.label" = "Apple Music account";
+"accounts.server.header" = "ListenBrainz server:";
+"accounts.server.url.label" = "Server URL";
+"accounts.server.url.prompt" = "https://listens.example.com";
+"accounts.server.http.title" = "Allow unencrypted connections (HTTP) to %1$@";
+"accounts.server.http.detail" = "Use this setting to connect to servers without HTTPS configured (e.g. local addresses).";
+"accounts.server.token.label" = "User token";
+"accounts.server.token.saved" = "Saved.";
+"accounts.server.token.paste" = "Paste your token";
+"accounts.server.connection.label" = "Connection";
+
+/* ---- First-run onboarding ---- */
+"onboarding.window.title" = "Welcome to Melodiniq";
+"onboarding.step0.title" = "Scrobble Apple Music, exactly";
+"onboarding.step0.body" = "Melodiniq watches Music and sends every real listen to your server, with the exact catalog ID and ISRC. Pauses, skips and repeats are counted properly.";
+"onboarding.step1.title" = "Connect Apple Music";
+"onboarding.step1.body" = "Connect your Apple Music account. This is how Melodiniq finds the exact ISRC for each song, including ones from your library.";
+"onboarding.step2.title" = "Connect your server";
+"onboarding.step2.body" = "Enter your ListenBrainz-compatible server and user token. The token is kept in your Keychain. You can leave this for later: scrobbles are saved and sent as soon as a server is added.";
+"onboarding.step3.title" = "You’re ready";
+"onboarding.step3.body.ready" = "Melodiniq now lives in your menu bar. Play something in Music to see it work.";
+"onboarding.step3.body.needsAppleMusic" = "Connect Apple Music in Settings → Accounts to start. Melodiniq lives in your menu bar.";
+"onboarding.button.getStarted" = "Get Started";
+"onboarding.button.start" = "Start Scrobbling";
+
+/* ---- Messages shown by the app itself. %1$@ is detail text from the system ---- */
+"app.setup.needsAppleMusic" = "Connect Apple Music in Settings to start.";
+"app.setup.needsServer" = "Add your server in Settings to start sending scrobbles.";
+"app.native.denied" = "Apple Music access wasn’t granted. You can allow it in System Settings → Privacy & Security → Media & Apple Music.";
+"app.native.testFailed" = "Access was granted, but a test lookup failed: %1$@";
+"app.keychain.failed" = "Couldn’t save to your Keychain (%1$@).";
+"app.server.connectedAs" = "Connected as %1$@";
+"app.server.connected" = "Connected";
+"app.server.rejected" = "The server rejected that token.";
+"app.server.unsupported" = "Reached the server (it can’t verify tokens).";
+"app.server.plainHTTP" = "This server uses plain http. Turn on the unencrypted-connection option if you trust the network.";
+"app.server.needsURL" = "Enter the server’s URL first.";
+"app.server.needsToken" = "Save a token first.";
+"app.server.unreachable" = "Couldn’t reach the server: %1$@";
+"app.server.localNetworkHint" = "macOS may be blocking Melodiniq from your local network. Allow it in System Settings → Privacy & Security → Local Network, then test again.";
+
+/* ---- Playback helper (the part that watches Music). %1$d is an exit status, %1$@ a path or system message ---- */
+"source.helperMissing" = "The playback helper is missing from the app.";
+"source.selfTestFailed" = "The playback helper’s self-test failed (exit %1$d). macOS may have blocked it.";
+"source.cannotRun" = "Can’t run %1$@";
+"source.couldNotStart" = "Couldn’t start the playback helper: %1$@";
+"source.exited" = "The playback helper stopped (status %1$d). Restarting…";

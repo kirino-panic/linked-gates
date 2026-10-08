@@ -1,0 +1,25 @@
+# Decision log
+Short records of choices that shape the code, with the reason. Evidence for most of them is in [FINDINGS.md](../FINDINGS.md). Dates are when the decision was made.
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | The scrobbler is the source of truth for *what/when*; the API only enriches *what the track is* (2026-10-07) | The history endpoint has no timestamps and can't show repeats; the adapter has exact timing but no ISRC. Each fills the other's gap |
+| 2 | Position and identity come from the mediaremote-adapter, not `com.apple.Music.playerInfo` | On macOS 27 `playerInfo` has no `Store URL`/ID and no position; the adapter exposes `uniqueIdentifier`, elapsed time and the loop counter |
+| 3 | Repeat-one is detected by the `contentItemIdentifier` loop counter; the brief's position rule is only a fallback | Observed identically for library and streamed tracks; position math alone cannot separate a seek-to-0 from a loop |
+| 4 | A seek (even to 0:00) never starts a new listen | Only real play time counts; one instance yields at most one listen |
+| 5 | `playingNow` fires at first `rate > 0`; `listened_at` is back-computed from the position | `playing:true` can precede audio by ~10 s |
+| 6 | Listens are queued with their real timestamp and submitted later | ListenBrainz accepts delayed submissions; outages and slow lookups must not lose or mis-time anything |
+| 7 | Transient failures never count as "unmatched" | The submit-unmatched toggle must not push a listen out without its ISRC because Wi-Fi blipped |
+| 8 | **No catalog text search fallback** | Owner distrusts fuzzy matches; exactness over coverage |
+| 9 | Library-view plays resolve through `LibraryIndex` (exact fields within the user's library, refuse if ambiguous); history is only a tiebreaker | No API field links the local persistent ID to a library song; 98.7 % of a 4561-song library resolved unambiguously |
+| 10 | Catalog IDs in `uniqueIdentifier` appear only for catalog-context plays | Verified by A/B of the same song from the Library view vs Home |
+| 11 | End users never supply an Apple developer key; the app uses native MusicKit | A `.p8` can't ship in an app (extractable). The JWT path stays CLI-only |
+| 12 | Developer ID direct distribution is the first shipping target | Verified end to end; the Mac App Store can't host the helper |
+| 13 | The app has no dry-run mode and no developer-key UI (2026-10-07, owner) | Simplicity; with no server, listens simply wait |
+| 14 | The app owns its Keychain items (bundle-ID namespace), never reads secret data to check presence, reads each once | 40 password prompts from sharing items with the differently-signed CLI and re-reading on every restart |
+| 15 | One `processDue` pass at a time + atomic row claim | Reentrancy at each `await` produced duplicate scrobbles |
+| 16 | All user-facing text in one editable `.strings` file with typed keys and a live override | The owner refines wording by hand; tests must not depend on wording |
+| 17 | Plain-http servers need an explicit per-host allowance in the app (Tailscale/LAN) | The token is sent on every request; no auto-trust of `*.ts.net` or `100.64/10` |
+| 18 | Window/toolbar visuals are verified on the real window | The harness cannot show the glass toolbar; one fix was wrong because of it |
+| 19 | History filter uses the native segmented control with padded labels | A custom control nested inside the glass toolbar capsule looked wrong; the original problem was a forced fixed width |
+| 20 | Tracker is pure; sources own the heartbeat | Deterministic replay of recorded sessions as tests |

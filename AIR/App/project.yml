@@ -1,0 +1,79 @@
+name: Melodiniq
+options:
+  bundleIdPrefix: app.melodiniq
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ENABLE_HARDENED_RUNTIME: YES
+packages:
+  Melodiniq:
+    path: ..
+targets:
+  Melodiniq:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: ../THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Melodiniq
+        LSUIElement: true
+        LSMinimumSystemVersion: "15.0"
+        NSHumanReadableCopyright: "Melodiniq"
+        NSLocalNetworkUsageDescription: "Melodiniq sends your scrobbles to the server you choose, which may be on your local network."
+        NSAppleMusicUsageDescription: "Melodiniq looks up each song you play in Apple Music to find its exact catalog ID, so your scrobbles are accurate."
+        # The app only talks to Apple's HTTPS APIs and to the server the user configures. Plain http is refused in code
+        # unless the user explicitly allows that exact host (e.g. a Tailscale machine), so ATS is relaxed for user-chosen servers.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    entitlements:
+      path: Melodiniq.entitlements
+      properties: {}
+    # Bundle ID, team and signing come from Base.xcconfig, which includes your untracked Local.xcconfig (see Local.xcconfig.example).
+    configFiles:
+      Debug: Base.xcconfig
+      Release: Base.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: Melodiniq
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - package: Melodiniq
+        product: MelodiniqStrings
+      - package: Melodiniq
+        product: MusicKitBridge
+      - package: Melodiniq
+        product: MelodiniqCore
+      - package: Melodiniq
+        product: MelodiniqUI
+      - package: Melodiniq
+        product: AdapterSource
+      - package: Melodiniq
+        product: Tracker
+      - package: Melodiniq
+        product: ISRCResolver
+      - package: Melodiniq
+        product: MusicUser
+      - package: Melodiniq
+        product: Pipeline
+    postBuildScripts:
+      - name: Bundle playback helper
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          SRC="${SRCROOT}/../build/adapter"
+          [ -d "$SRC" ] || { echo "error: run scripts/build-adapter.sh first"; exit 1; }
+          DEST="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Resources/adapter"
+          rm -rf "$DEST"; mkdir -p "$(dirname "$DEST")"; ditto "$SRC" "$DEST"
+          ID="${EXPANDED_CODE_SIGN_IDENTITY:--}"; [ -n "$ID" ] || ID="-"
+          codesign --force --sign "$ID" --options runtime "$DEST/build/MediaRemoteAdapter.framework"
+          codesign --force --sign "$ID" --options runtime "$DEST/build/MediaRemoteAdapterTestClient"

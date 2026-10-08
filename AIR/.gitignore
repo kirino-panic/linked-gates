@@ -1,0 +1,13 @@
+.build/
+logs/
+vendor/
+*.p8
+*.token
+.env
+.DS_Store
+build/
+App/Melodiniq.xcodeproj/
+ui-snapshots/
+App/Local.xcconfig
+.swiftpm/
+xcuserdata/
