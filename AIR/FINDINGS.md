@@ -405,7 +405,7 @@ Archived a Release build and exported it with `method = developer-id` (`xcodebui
 - Gatekeeper: `rejected, source=Unnotarized Developer ID`: expected before notarization (the locally built copy has no quarantine attribute, so it launches).
 - **Probe on the Developer ID build:** authorization `.notDetermined → .authorized` (macOS asks again for a new signing identity), MusicKit catalog lookup returned an ISRC, library and recently-played OK, playback helper `starting → running`. **Apple vends MusicKit tokens to a Developer ID–signed, non-sandboxed Mac app. Direct distribution is viable.**
 - Side effect: the Developer ID build is a different signing identity than the development build, so it is not trusted by the Keychain item the dev build created (server token); 2 Keychain prompts appeared when it started. Shipped users only ever have one signing identity (no prompts); on the developer's machine, answer "Always Allow" once for each build flavour.
-- `scripts/release.sh`: archive → export → verify signatures (app and nested helper) → notarize → staple → Gatekeeper check → DMG. Verified up to the notarization step; **notarization itself not yet run** (needs credentials: `xcrun notarytool store-credentials melodiniq-notary`, an Apple ID app-specific password; stored in the Keychain, never in the repo).
+- `scripts/release.sh`: archive → export → verify signatures (app and nested helper) → notarize → staple → Gatekeeper check → DMG. Verified up to the notarization step; **notarization itself not yet run** (since verified: see "Notarization VERIFIED" below) (needs credentials: `xcrun notarytool store-credentials melodiniq-notary`, an Apple ID app-specific password; stored in the Keychain, never in the repo).
 - Bugs found in the script while testing it: `codesign -dv` needs `--verbose=2` to print the authority; `| grep -q` under `pipefail` fails spuriously (SIGPIPE), so output is captured first.
 
 ## Notarization VERIFIED (2026-10-07/08): the full direct-distribution path works
@@ -414,3 +414,92 @@ First submission of a new account took ~2 h in "In Progress" (id `ff18aa14…`, 
 - DMG: notarized and stapled, **but not itself code-signed** (`spctl -t open` → "no usable signature"): signing a DMG needs a *local* Developer ID identity, and the cloud-managed export leaves none on the machine. The app inside is what Gatekeeper evaluates on first launch, so this works; options for a fully signed image: create a Developer ID Application certificate with a local key (Xcode → Settings → Accounts → Manage Certificates → +) and let the script sign the DMG, or ship a notarized zip.
 - Found while verifying: the app reported version `1.0` because the generated Info.plist hard-coded it; fixed (`CFBundleShortVersionString = $(MARKETING_VERSION)`, `CFBundleVersion = $(CURRENT_PROJECT_VERSION)`; now 0.1.0 / 1). This release predates the bundled `THIRD_PARTY_NOTICES.md`; the next run includes it.
 - `hdiutil create` prints a deprecation warning (`diskutil image create from` is its replacement); harmless today.
+
+## iOS scrobbling: external evidence, cross-referenced (desk research, 2026-10-07)
+Nothing here was tested on an iOS device. Sources are forum threads, vendor pages and blog posts; each line says how far it was checked.
+Combines a desk-research pass, a user-supplied report ("iOS Scrobblers Deep Dive") and a check of that report's sources.
+- **Live system-player notifications stop when the app is suspended.** `MPMusicPlayerController.systemMusicPlayer` + `NowPlayingItemDidChange` works in the foreground and briefly after; no entitlement or background mode keeps it alive; Apple DTS called background fetch "not a good general solution" ([thread 824511](https://developer.apple.com/forums/thread/824511)). Same finding in 2013 ([Loopwerk](https://www.loopwerk.io/articles/2013/mediaplayer-apples-worst-framework/), whose workaround was a silent AVPlayer track: battery drain, App Review risk).
+- **MusicKit `SystemMusicPlayer` exposes only `currentEntry`** of the system queue ([thread 706231](https://developer.apple.com/forums/thread/706231), Apple engineer). Since iOS 12 a stop is reported only as a pause (`nowPlayingItem` stays set).
+- **Recently played has no timestamps.** Matches our Probe 3 (line above: no played-at key). Requested since Dec 2021; Apple: "still investigating" (Jun 2022), nothing since ([thread 697528](https://developer.apple.com/forums/thread/697528)).
+- **Recently played collapses a loop into one entry** (one 2021 report, no Apple reply: [thread 696318](https://developer.apple.com/forums/thread/696318)). Not tested here.
+- **Recently played: `limit` ≤ 10 per request (400 above), paged with `offset`** ([thread 669720](https://developer.apple.com/forums/thread/669720), 2021). Depth: 50 in 2021 testing; an Aug 2026 report says responses shrank from ~200 to ~160 items. **Current depth UNKNOWN**: measure it.
+- **Recently played changed around 2026-08-05/06** ([thread 841024](https://developer.apple.com/forums/thread/841024), several developers, no Apple reply): reports conflict (library plays missing for some, catalog plays for another, plays from catalog playlists saved to the library for a third). Workaround reported: `types=songs,library-songs` (we already send it: `Sources/Pipeline/UserProviders.swift`). Reported fixed, then "happening again" a week later. A second thread reports per-account gaps ([thread 845320](https://developer.apple.com/forums/thread/845320)). Consequence: history stays a tiebreaker/catch-up hint, never proof of a listen.
+- **`MPMediaItem.playCount` / `lastPlayedDate`**: library items only; reported nil or not updated for streamed plays on iPhone ([thread 739587](https://developer.apple.com/forums/thread/739587), [Apple Community](https://discussions.apple.com/thread/254558942)). Eavescrob, which works from this data, documents: library ("My Music") songs only, counted only when played to the end, repeated plays all get the last-played time, iTunes sync can inject plays ([FAQ](https://wil.dog/eavescrob/)).
+- **BGAppRefreshTask**: up to ~30 s, no guaranteed schedule, sometimes never granted (Apple engineers quoted by [Mert Bulan](https://mertbulan.com/programming/dont-rely-on-bgapprefreshtask-for-your-apps-business-logic)). Matches QuietScrob reviews (plays lost when refresh did not run, paused in Low Power Mode: [App Store](https://apps.apple.com/us/app/quietscrob-last-fm-scrobbler/id741599377)).
+- **bijou.fm** (vendor page, [link](https://www.bijou.fm/apple-music-scrobbler)): live tracking while observable (30 s / half / 4 min rule), best-effort background, recent-played catch-up, library play-count deltas as confidence for repeats, dedup across sources and against recent Last.fm history; default auto-submits only "trusted" (live or library-verified) plays and holds non-library API detections for review; states no iOS scrobbler can guarantee complete background capture.
+- **Marvis Pro: mechanism UNKNOWN.** No source describes it. "Reliable because it owns playback" is an inference (ours, and the user-supplied report's; the report cites Loopwerk 2013, which predates Marvis). A 2023 user post said it scrobbled only while open; background scrobbling was a paid add-on then ([Chorus](https://chorus.substack.com/p/liner-notes-may-21st-2023)).
+- Corrections to the user-supplied report: the "~50 items" depth is from 2021; the Aug 2026 change is not simply "library songs dropped"; the Marvis claim is unsourced; Loopwerk says AVPlayer could not play cloud (iTunes Match) items, not "DRM". Its "your pipeline / Piper" section concerns teal.fm Piper, not this repo.
+
+### Follow-up research: observation, Mac tandem, how other scrobblers do it (2026-10-07)
+Three parallel desk-research passes; the load-bearing claims were re-checked by hand (marked "checked"). Still no device test.
+- **The working technique for live background capture is a silent-audio keep-alive (checked, by reading source).** The open-source iOS scrobbler [memor](https://github.com/0xrpheus/memor):
+  - observes `systemMusicPlayer` notifications;
+  - declares `UIBackgroundModes` = `audio`, `processing`;
+  - plays perpetual silence through an `AVAudioEngine` source node with `.playback` + `.mixWithOthers`;
+  - restarts it on interruption end, media-services reset and engine configuration change.
+  Its comment: iOS has "no API to wake a suspended app on system-player track changes", so this is "an accepted, documented tradeoff (battery / App Review)".
+  Apple rejects audio background mode without audible content (guideline 2.5.4; [thread 685525](https://developer.apple.com/forums/thread/685525)); one project strips it from App Store builds ([koan #542](https://github.com/radiosilence/koan/pull/542)).
+  Because the process stays alive, a 1 Hz position heartbeat becomes possible, so our tracker contract (and repeat detection by position wrap) can hold.
+- **Marvis Pro.** The earlier "owns playback" hypothesis is mostly refuted.
+  - **LIKELY drives the system player by default:** it requires the Music app, and its lock-screen Now Playing opens Music. A 2022 review shows a system-queue / app-queue option ([Barrowclift](https://barrowclift.me/articles/fourth-annual-ios-music-player-showcase/12)).
+  - **Developer, 2021 (search-engine summary only, page 403):** Marvis "doesn't try to stay alive in background if there's no music playing"; open Marvis after starting playback; an iOS update stopped track-change notifications for songs on repeat.
+  - **Checked (App Store version notes v9.4):** a "Bulk Scrobble" timestamp setting (first or last song; others "adjusted automatically") implies a catch-up path that synthesises times; plus start/end timestamp choice for live scrobbles.
+  - **Most likely design: live observation kept alive during playback + after-the-fact catch-up.** Keep-alive mechanism UNKNOWN.
+- **Scrobblie** (iOS 26+, App Store, developer Jacob Pang; [site](https://scrobblie.fm), [FAQ](https://scrobblie.fm/faq), [App Store](https://apps.apple.com/app/id6761430824), checked).
+  - **Version notes:**
+    - 1.3.7 added "Always-On Detection" (on by default); turning it off makes it "pause itself once your music stops" and catch up later.
+    - 1.3.8: background detection "reacts immediately when music starts playing again"; less battery.
+    - 1.3.9: catch-up times for non-library songs "are estimates based on track length"; real-time plays use exact times.
+    - 1.4.2: catch-up via the Apple Music API by default, including other devices, with an "Only Scrobble Music from This Device" setting.
+    - 1.3 / 1.4.1: repeat-play fixes.
+  - **FAQ:** force-quit stops all background delivery; it uses only the Media Library permission for Apple Music.
+  - **Also has:** Microphone Mode / Auto Match (ShazamKit, "keeps listening in the background", Pro).
+  - **Privacy policy:** push tokens go through its backend "to support Live Activity updates and background scrobbling"; no location.
+  - **Settings screen** (user screenshot, 2026-10-07):
+    - Always-On "runs Apple Music detection continuously in the background for instant scrobbles and live updates".
+    - With it off, plays "catch up periodically or when you reopen the app, but may be delayed and repeated plays can be missed"; "Microphone Mode is unaffected".
+    - Apple Music Live Activities "require Always-On Detection".
+    - Other settings: scrobble after N s or half the song, whichever first; "Scrobble Non-Library Songs"; "Pause Timeout" clears Now Playing after inactivity.
+  - **User observations:**
+    - No audible AirPods quality loss with Always-On. Consistent with output-only silent audio; holding the mic would switch Bluetooth to the low-quality call mode.
+    - Microphone Mode. **Tested (user, 2026-10-07):**
+      - started manually with the in-app Microphone Mode toggle, on a song playing from another device;
+      - it **did require granting Scrobblie the microphone permission** (an earlier impression that it worked without it was wrong);
+      - Control Center's mic-use indicator named **"Music Recognition"**, not Scrobblie.
+      Consistent with ShazamKit's `SHManagedSession`, which records for the app and requires the app's mic permission (WWDC23 10051).
+      LIKELY the indicator attributes that recording to the system recognition service; Apple does not document the attribution.
+      Separate from Always-On, as the setting text says.
+  - **Mechanism not published.**
+    - LIKELY: Always-On = the process stays alive even while no music plays, so it can see playback start. That would explain the battery drain.
+    - LIKELY: Off = alive only during playback (the Marvis pattern).
+    - App Review accepted it; LIKELY the `audio` background mode is justified by the real background-listening (microphone) feature. UNVERIFIED.
+- **Other clients:**
+  - Eavescrob, QuietScrob and Finale: catch-up only (launch / Background App Refresh), with the known gaps.
+  - The official Last.fm app: users open it periodically to scan.
+  - Scrobbler for ListenBrainz: developer says system-wide scrobbling is blocked ([MetaBrainz](https://community.metabrainz.org/t/native-listenbrainz-app-for-ios-scrobbler-for-listenbrainz-2-0-is-out/814939)).
+  - AirScrobble: ShazamKit via microphone.
+- **Other iOS mechanisms, none of which give per-track events while suspended:**
+  - silent push / CloudKit subscription (low priority, ~2–3/hour, dropped after force-quit: [Apple](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app));
+  - `BGContinuedProcessingTask` (user-started, finite work);
+  - widgets (whether an extension can read `systemMusicPlayer` is UNKNOWN);
+  - AVAudioSession hints (only *that* something plays);
+  - Shortcuts automation "Music is opened/closed" (VERIFIED trigger exists; fires on UI open/close only, could run a snapshot App Intent).
+- **Recently played, per-surface gaps ([thread 845320](https://developer.apple.com/forums/thread/845320), checked).** Reports conflict by account:
+  - one account: albums, singles, own and editorial playlists appear;
+  - another (single TR-storefront account): plays started from Library / Favorite Songs / own playlists are missing, while Search and Stations appear;
+  - re-authenticating fixed one account, not another.
+- **Mac sees iPhone plays?**
+  - Recently played is per account, so a Mac poll sees iPhone, HomePod and CarPlay plays too (exact IDs, no times, repeats collapsed, gaps above).
+  - Latency from play to appearance is UNKNOWN (anecdotes: minutes to hours).
+  - iCloud-synced library play counts reaching the Mac: reported sporadic or broken for years, undocumented (LIKELY unreliable; e.g. [MacRumors](https://forums.macrumors.com/threads/music-app-syncing-playcount-issues.2470106/)).
+- **Custom metadata side channel: not viable.**
+  - On iOS, `MPMediaItem` metadata (play count, rating, comments, grouping) is get-only ([docs](https://developer.apple.com/documentation/mediaplayer/mpmediaitem)).
+  - Only playlists are writable (MusicKit `createPlaylist`/`add`/`edit`, own playlists only).
+  - MusicKit library writes are unavailable on macOS ([thread 844902](https://developer.apple.com/forums/thread/844902)).
+  - Playlist membership carries no times and syncs with unknown delay.
+  - Use our own CloudKit private database instead (durable store; pushes are hints only).
+- **Apple privacy export "Apple Music Play Activity.csv" (checked, Jan 2026 column list, [SamTheGeek](https://github.com/SamTheGeek/apple-music-history/blob/main/docs/play-activity-columns.md)).**
+  - Has: per-play start/end timestamps, play duration, start/end position, end reason, repeat flag, device type, container.
+  - Lacks: track ID, ISRC and catalog ID (Shelf Content Identifier ~0.5% filled).
+  - Manual request, up to ~7 days lag, no API.
+  - Only usable to re-time plays already identified exactly, never to identify them (hard rule 2).

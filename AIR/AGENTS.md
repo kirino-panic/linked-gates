@@ -4,7 +4,7 @@ Melodiniq scrobbles **Apple Music playback on macOS** to a **ListenBrainz-compat
 scrobble. It is a menu-bar app (SwiftUI, macOS 15+) plus a portable Swift package that is meant to carry an iOS app later.
 
 - Human overview: [README.md](README.md) · Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Workflow: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- iOS / cross-platform work: [docs/PORTABILITY.md](docs/PORTABILITY.md)
+- iOS / cross-platform work: [docs/PORTABILITY.md](docs/PORTABILITY.md) · Multi-device plan (listen identity, catch-up, iCloud sync): [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)
 - Why things are the way they are: [docs/DECISIONS.md](docs/DECISIONS.md) · Raw evidence and experiment log: [FINDINGS.md](FINDINGS.md)
 
 ## The one-paragraph model

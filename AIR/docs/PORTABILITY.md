@@ -105,18 +105,63 @@ Everything reads state from `EngineModel` and acts through `AccountsActions`; bu
 `ui-preview` is a **macOS** tool (AppKit hosting); for iOS use SwiftUI previews or simulator screenshots. Do not claim an iOS layout works from the macOS harness.
 
 ## 7. iOS platform questions (VERIFY, do not assume)
-### 7.1 Observing playback: the central unknown
-The macOS source works because a private-API workaround exposes what Music.app plays. iOS has no equivalent and apps are sandboxed. Candidate public sources to **evaluate by experiment**:
-- **MusicKit's `SystemMusicPlayer`** (state, queue's current entry) and/or **`MPMusicPlayerController.systemMusicPlayer`** (`nowPlayingItem`, `playbackState`, `currentPlaybackTime`, playback notifications).
-  *LIKELY:* the latter exposes a store identifier for streamed items (`MPMediaItem.playbackStoreID`) that may be the catalog song ID; *UNKNOWN:* whether it is exact for every kind of item, and whether it works for songs played from the Library view.
-- **Library play counts / last-played dates** (`MPMediaLibrary`, `MPMediaItem.lastPlayedDate`/`playCount`) for after-the-fact detection. *LIKELY* only covers library items and gives no real-time play time.
-- **The app's own player** (`ApplicationMusicPlayer`): full control and exact IDs, but only scrobbles what *this* app plays, not Music.app.
-For each candidate, record: what identity you get (catalog ID? persistent ID?), whether position/rate are available, whether repeat-one and seek can be told apart, and what happens with the app in the background. Write the answers into FINDINGS.md before building on one.
+### 7.1 Observing playback: what the evidence says (desk research 2026-10-07; details and links in FINDINGS.md "iOS scrobbling")
+The macOS source works because a private-API workaround exposes what Music.app plays. iOS has no equivalent. **No public API delivers Music.app track changes to a suspended app** (Apple DTS; several forum threads). Every reliable iOS scrobbler is built from the signals below.
 
-### 7.2 Background execution (UNKNOWN, likely the hardest constraint)
-- iOS suspends apps shortly after they leave the foreground. The engine's tick loop, the process loop and the source heartbeat will not run while suspended; per the heartbeat contract, un-observed time is **not credited**.
-- Decide and document the product behaviour (foreground-only? Background App Refresh reconciliation? only the app's own player?). The persistent queue already makes *submission* resilient; *observation* is what is limited.
-- Anything involving background modes, BGTaskScheduler, or audio background mode needs a device test; do not infer from the simulator.
+| Signal | Identity | Timing | Coverage | Status |
+|---|---|---|---|---|
+| `MPMusicPlayerController.systemMusicPlayer` (notifications + polling `nowPlayingItem`, `currentPlaybackTime`, `playbackState`) | `playbackStoreID`: LIKELY the catalog ID for Apple Music items; nil `nowPlayingItem` for home sharing | Real, but **only while our process runs** | Plays from Music.app, Siri, lock screen, CarPlay on this phone | Notifications stopping when suspended: VERIFIED (reports). Exactness of `playbackStoreID` for library-view plays: UNKNOWN |
+| MusicKit `SystemMusicPlayer` | `currentEntry` only (no queue) | Same | Same | VERIFIED (Apple engineer) |
+| Library `MPMediaItem.playCount` / `lastPlayedDate` diffs | persistent ID → `LibraryIndex` | Only the *last* play's time; earlier repeats untimed | Library items only; counts reported to lag or stay nil for streams | VERIFIED limits (Eavescrob FAQ, forums) |
+| `/v1/me/recent/played/tracks` | Exact catalog ID (+ ISRC for `songs`) | **None** | Repeats collapsed; depth now UNKNOWN (50 in 2021, ~160–200 in 2026 reports); some playback surfaces silently missing on some accounts since Aug 2026 | VERIFIED (our probe + forums) |
+| Apple privacy export (Play Activity CSV) | **No track ID/ISRC** | Exact per-play times, duration, end reason, repeat flag | Everything; manual, ~7 days late | VERIFIED (column list) |
+| App's own player (`ApplicationMusicPlayer`) | Exact | Exact; stays alive legitimately (it is playing audio) | Only plays started in *our* app | LIKELY |
+
+**Conclusion.** Exact timing plus exact identity together is available only from the system player, and only while our process is alive.
+- The open-source scrobbler memor keeps itself alive with the `audio` background mode and a perpetual silent `AVAudioEngine` mixed with other audio (VERIFIED by reading its source). It restarts the engine after interruptions, media-services resets and route changes.
+- Marvis Pro LIKELY combines live observation kept alive during playback with a "bulk scrobble" catch-up that synthesises timestamps. Its keep-alive mechanism is UNKNOWN.
+- **App Review rejects silent keep-alive (guideline 2.5.4).** Whether we use it depends on how the iOS app is distributed (§7.2).
+
+### 7.2 Recommended design and the owner decision it depends on
+**Layer 1 — live (exact).** `SystemPlayerSource`: poll `systemMusicPlayer` at 1 Hz while alive, plus notifications.
+- Emits the §3 contract: `catalogID` from `playbackStoreID` only once verified exact, otherwise `libraryID` = persistent ID.
+- Detects repeat-one by a **position wrap on the same item**, since notifications reportedly do not fire for repeats (Marvis developer, 2021).
+- Every listen it produces has real `listened_at` and real play time, as on macOS.
+
+**Layer 2 — catch-up (reconstructed).** Runs at launch, on `BGAppRefreshTask`, and on a Shortcuts "Music is opened/closed" automation that calls an App Intent.
+- Diffs library play counts and reads recently-played.
+- Produces **candidate** listens with an `estimated` timing flag, deduplicated against layer 1.
+- Candidates follow a policy like bijou.fm's "trusted sources": auto-submit only what is corroborated, hold the rest for review. This matches "never guessed" (hard rule 2).
+- **Needs:** a new listen provenance (live / reconstructed) in the queue and the UI. The tracker stays pure; reconstruction lives beside it, not inside it.
+
+**Layer 3 — the Mac** (§7.6).
+
+**Owner decision (open): how is the iOS app distributed?**
+- *Personal / ad-hoc / TestFlight-internal builds* can ship the silent-audio keep-alive. That gives near-macOS accuracy while the app is not force-quit, at a battery cost.
+- *App Store* builds cannot. They get layer 1 only while the app is open or recently backgrounded, plus layers 2–3.
+- Options: build both flavours from one target with a compile flag (as koan does), or offer our own player (`ApplicationMusicPlayer`) as the honest App Store way to stay alive.
+- **Counter-evidence:** Scrobblie ships on the App Store with an "Always-On Detection" mode (FINDINGS.md), so some keep-alive does pass review.
+  - LIKELY reason: it has a genuine background-audio feature (microphone song recognition) that justifies the mode. Unverified.
+  - Its battery drain is LIKELY from staying alive while **idle**.
+  - Its off setting stays alive only during playback and catches up afterwards.
+
+**Battery policy for the keep-alive (proposed).**
+- Keep alive only while Music plays; stop after a few minutes of pause. The audio hardware is already on during playback, so the marginal cost is LIKELY small.
+- After the stop, rely on catch-up plus a cheap re-arm path: app opened, the Music-opened automation, background refresh.
+- Expose "always on" as an opt-in for users who accept the drain.
+- While alive:
+  - prefer notifications over a tight poll;
+  - sample position every few seconds, still under the tracker's 10 s gap rule;
+  - update any Live Activity sparingly.
+
+**Unknowns to settle on a device first:**
+1. Can a keep-alive audio session be (re)started from the background, e.g. from the App Intent? If not, the user must open the app after a force-quit or reboot.
+2. Is `playbackStoreID` exact for library-view plays?
+3. Do notifications or polling see repeat-one?
+4. What is the battery cost per hour?
+5. Does the keep-alive survive a phone call or Siri?
+
+Anything involving background modes, BGTaskScheduler or audio sessions needs a device test; never infer it from the simulator.
 
 ### 7.3 Credentials and storage
 - **Keychain accessibility (LIKELY a real bug if untreated):** `KeychainUserTokenStore.save` does not set `kSecAttrAccessible`. On iOS the default for generic-password items is *when unlocked*, so a background wake with the device locked
@@ -133,6 +178,18 @@ For each candidate, record: what identity you get (catalog ID? persistent ID?), 
 - **UNKNOWN:** whether token vending works the same way. On macOS the first attempt failed with `.developerTokenRequestFailed` until the App Service had propagated, then worked with no profile/entitlements.
   *LIKELY:* the iOS Simulator cannot authorize MusicKit; plan on a real device. Write an iOS equivalent of `scripts/probe-musickit.sh` (authorization → catalog lookup → library → recently played) as the first thing you build.
 
+### 7.6 Working in tandem with the macOS app
+The full design is in **[CROSS_DEVICE.md](CROSS_DEVICE.md)**: listen identity, catch-up, coverage windows and an iCloud (CloudKit) record shared by both apps.
+**The Mac cannot be assumed to be on**; it is more often off or asleep while the iPhone plays. So the iPhone captures, resolves and submits on its own, and the Mac helps when awake.
+Considered and kept out of the design:
+- **Rejected:** a custom-metadata side channel.
+  - iOS cannot write track metadata (`MPMediaItem` is get-only); only playlists are writable.
+  - MusicKit library writes are unavailable on macOS.
+  - Playlist membership carries no times and syncs slowly.
+  - Synced play counts reaching the Mac are reported unreliable for years.
+- **Optional backfill:** an importer for Apple's privacy export (Play Activity CSV) could re-time and count repeats for listens *already identified exactly*.
+  - The export has no track IDs, so any join is by metadata. Owner call under rule 2; default off.
+
 ## 8. Testing and fixtures
 - `swift test` runs on the **macOS host** and covers all portable logic; keep it green. It cannot exercise iOS APIs.
 - The replay fixtures are **adapter-format** logs. An iOS source emits `PlaybackEvent`s directly, so its recorded sessions need a **new fixture format**: make `PlaybackEvent` (and `TrackInfo`, already `Codable`) round-trippable, add a recorder in the iOS source (debug flag),
@@ -140,8 +197,10 @@ For each candidate, record: what identity you get (catalog ID? persistent ID?), 
 - Any behaviour you cannot test in CI (background wakes, Keychain access while locked, permission prompts) needs a documented manual procedure and an entry in FINDINGS.md.
 
 ## 9. Suggested order of work
+**Mac first (decided 2026-10-07):** listen identity, catch-up and iCloud sync are built and verified on the Mac before the iOS app ([CROSS_DEVICE.md §5](CROSS_DEVICE.md#5-order-of-work-mac-first-decided-2026-10-07)).
+Steps 1–2 below can run early in parallel, because their answers shape the shared listen record. Steps 3–6 come after that work.
 1. **Spike the signed iOS build with MusicKit** (probe above). Outcome: tokens vend or not, and on which identifier.
-2. **Spike playback observation** (§7.1): a throwaway logger in the style of `spike-logger` that records raw player state/notifications to JSONL for each scenario. Decide the source from evidence.
+2. **Spike playback observation** (§7.1): a throwaway logger in the style of `spike-logger` that records raw player state/notifications to JSONL for each scenario, with and without the silent keep-alive. Answer the §7.2 unknowns. Decide the source from evidence. In parallel, measure recently-played latency and depth from the Mac (`melodiniq-probe --watch`).
 3. Implement the `PlaybackSource`, with the contract in §3, plus the event recorder/replay (§8) and tests from recorded sessions.
 4. Factor the controller (§5.4) and build the iOS shell around `EngineModel`; adapt screens (§6).
 5. Decide background behaviour with the owner (§7.2) and implement it; then Keychain accessibility and file-protection checks (§7.3).
