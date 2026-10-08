@@ -542,6 +542,18 @@ The tester switched to the Music app to start playback, so most of the run had t
 ### Second spike run (2026-10-07): suspended repeat-one, play counts
 - **Screen lock does not keep the app alive.** With the screen locked and music playing, the heartbeat stopped for 84 s and for 189 s; notifications arrived as a burst on unlock. Same as a plain background.
 - **Loops played while suspended leave no usable trace in the app.** Repeat-one on *Song D* (65 s): about 1.3 loops in the first stretch and about 2.9 in the second. On return, the only evidence was a state change and a position that had wrapped (e.g. 65 → 38 → 0); the position at resume is not a loop count. Nothing recorded when the loops happened.
-- **Play counts could not be tested with that track**, because it is not in the library (the song list has no item with its store ID), so there is no count to read. Library play counts did not change for any library item during the run, as expected (nothing library-resident was played). **Still open:** does a library item's `playCount` rise by the number of suspended loops? Needs repeat-one on a short *library* song (*Bezos II*, 46 s, count 2 at the start, is a good one).
+- **Play counts could not be tested with that track**, because it is not in the library (the song list has no item with its store ID), so there is no count to read. Library play counts did not change for any library item during the run, as expected (nothing library-resident was played). **Answered by the third run, below.**
 - **Playing a non-library song** shows up with a valid store ID (`playbackStoreID` matched the catalog) but `isCloudItem == false` and no library entry, so catch-up from play counts can never recover repeats of non-library streams. Recently-played collapses repeats. Those repeats are lost if the app is suspended.
 - "Same song queued twice" was not exercised.
+
+### Third spike run (2026-10-07): library play counts DO recover suspended repeat-one loops
+Repeat-one on *Song H* by Artist C (library song, 35.1 s, store ID `1625679281`), screen locked, app suspended (heartbeat gap 233 s):
+- `playCount` was **4** at the last snapshot before suspension and **10** at the first snapshot after resume (+6).
+- Playback ran about 243 s from the start of the track to resume: 6.9 loops, of which 6 completed. The count rose by the number of **completed** loops, immediately on resume (no sync delay observed).
+- `lastPlayedDate` was ≈ 34 s before resume, i.e. at the end of the 6th loop (start + 6 × 35.13 s ≈ 33 s before resume), so it carries the time of the **last** counted play only. Earlier loops can be estimated as `lastPlayed − k × duration` **if** playback was uninterrupted, which is an estimate and must be flagged as one (`timing: estimated`).
+- The app itself saw nothing in between: one `PlaybackStateDidChange` and a wrapped position on resume.
+Consequences for catch-up (docs/CROSS_DEVICE.md §2):
+- For **library songs**, a play-count delta recovers how many times a song was played while the app was suspended, including repeats that recently-played collapses. Snapshot counts for the items being played before suspension; diff on resume.
+- It does **not** cover non-library streams (no library item, no count), and it cannot tell skipped-through plays from completed ones other than by the count rule itself (a partial play is not counted).
+- One device, one song, one OS version, uninterrupted playback. Not tested: counts for plays on other devices, plays that were skipped part-way, or how Apple decides a play "counts" (assumed: played through, or past some threshold).
+- "Same song queued twice" is still untested.
