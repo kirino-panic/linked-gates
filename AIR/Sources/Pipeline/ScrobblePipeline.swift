@@ -27,6 +27,7 @@ public enum SubmitError: Error, Equatable, LocalizedError {
 
 public struct PendingListen: Equatable, Sendable {
     public var id: Int64
+    public var identity: ListenIdentity
     public var listenedAt: Date
     public var track: TrackInfo
     public var played: Double
@@ -46,9 +47,17 @@ public struct ListenRecord: Equatable, Sendable, Identifiable {
     public var track: TrackInfo
     public var state: String
     public var outcome: String?
+    public var uuid: UUID
+    public var originDevice: String
+    public var provenance: ListenProvenance
+    public var timing: ListenTiming
+    public var timingMethod: String?
 
-    public init(id: Int64, listenedAt: Date, track: TrackInfo, state: String, outcome: String?) {
+    public init(id: Int64, listenedAt: Date, track: TrackInfo, state: String, outcome: String?,
+                uuid: UUID = UUID(), originDevice: String = "", provenance: ListenProvenance = .live, timing: ListenTiming = .exact,
+                timingMethod: String? = nil) {
         self.id = id; self.listenedAt = listenedAt; self.track = track; self.state = state; self.outcome = outcome
+        self.uuid = uuid; self.originDevice = originDevice; self.provenance = provenance; self.timing = timing; self.timingMethod = timingMethod
     }
 }
 
@@ -71,6 +80,7 @@ public actor ScrobblePipeline {
     private let resolver: TrackResolving
     private let submitter: Submitter
     private let db: SQLiteDB
+    private let deviceID: String
     private let now: @Sendable () -> Date
     /// Set by a 429: the server asked us to back off, so nothing is submitted (for any listen) until then.
     private var pausedUntil: Date?
@@ -80,26 +90,47 @@ public actor ScrobblePipeline {
     public init(config: PipelineConfig, resolver: TrackResolving, submitter: Submitter, store: PipelineStore,
                 now: @escaping @Sendable () -> Date = { Date() }) {
         self.config = config; self.resolver = resolver; self.submitter = submitter; self.now = now
-        db = store.db
+        db = store.db; deviceID = store.deviceID
     }
 
-    static func migrate(_ db: SQLiteDB) throws {
+    static func migrate(_ db: SQLiteDB, deviceID: String) throws {
         try db.run("""
         CREATE TABLE IF NOT EXISTS pending_listens (
           id INTEGER PRIMARY KEY AUTOINCREMENT, listened_at REAL NOT NULL, track_json TEXT NOT NULL, played REAL NOT NULL,
           state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt REAL NOT NULL,
           outcome TEXT, created REAL NOT NULL, updated REAL NOT NULL)
         """)
+        // Listen identity (docs/CROSS_DEVICE.md §1). Added in place so a queue that predates it keeps every row.
+        let have = Set(try db.rows("PRAGMA table_info(pending_listens)").compactMap { $0[1].string })
+        for (column, ddl) in [("uuid", "TEXT"), ("origin_device", "TEXT"), ("provenance", "TEXT NOT NULL DEFAULT 'live'"),
+                              ("timing", "TEXT NOT NULL DEFAULT 'exact'"), ("timing_method", "TEXT")] where !have.contains(column) {
+            try db.run("ALTER TABLE pending_listens ADD COLUMN \(column) \(ddl)")
+        }
+        // Rows from before identity existed were all observed live by this install. The uuid is assigned once (WHERE uuid IS NULL), so a
+        // second launch never rewrites it.
+        for r in try db.rows("SELECT id FROM pending_listens WHERE uuid IS NULL") {
+            guard let id = r[0].int64 else { continue }
+            try db.run("UPDATE pending_listens SET uuid = ?, origin_device = ? WHERE id = ? AND uuid IS NULL", [.text(UUID().uuidString), .text(deviceID), .int(id)])
+        }
+        try db.run("CREATE UNIQUE INDEX IF NOT EXISTS pending_listens_uuid ON pending_listens (uuid)")
     }
 
     // MARK: queue
 
+    /// Queue a listen. `uuid` is its global identity: enqueueing the same one twice keeps the first row (idempotent, so a repeated
+    /// reconstruction cannot double a listen). Returns the row id (of the existing row when it was already queued).
     @discardableResult
-    public func enqueue(track: TrackInfo, listenedAt: Date, played: Double) throws -> Int64 {
+    public func enqueue(track: TrackInfo, listenedAt: Date, played: Double, uuid: UUID = UUID(),
+                        provenance: ListenProvenance = .live, timing: ListenTiming = .exact, timingMethod: String? = nil) throws -> Int64 {
         let json = String(decoding: try JSONEncoder().encode(track), as: UTF8.self)
         let t = now().timeIntervalSince1970
-        return try db.run("INSERT INTO pending_listens (listened_at, track_json, played, next_attempt, created, updated) VALUES (?, ?, ?, ?, ?, ?)",
-                          [.double(listenedAt.timeIntervalSince1970), .text(json), .double(played), .double(t), .double(t), .double(t)])
+        try db.run("""
+        INSERT OR IGNORE INTO pending_listens (listened_at, track_json, played, next_attempt, created, updated, uuid, origin_device, provenance, timing, timing_method)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [.double(listenedAt.timeIntervalSince1970), .text(json), .double(played), .double(t), .double(t), .double(t),
+              .text(uuid.uuidString), .text(deviceID), .text(provenance.rawValue), .text(timing.rawValue), timingMethod.map { .text($0) } ?? .null])
+        // Look the row up by uuid rather than trusting last_insert_rowid: after an ignored duplicate that would be a stale id.
+        return try db.rows("SELECT id FROM pending_listens WHERE uuid = ?", [.text(uuid.uuidString)]).first?[0].int64 ?? 0
     }
 
     public func counts() throws -> (pending: Int, done: Int, skipped: Int, failed: Int) {
@@ -110,10 +141,13 @@ public actor ScrobblePipeline {
 
     /// Newest first.
     public func recentListens(limit: Int = 50) throws -> [ListenRecord] {
-        try db.rows("SELECT id, listened_at, track_json, state, outcome FROM pending_listens ORDER BY id DESC LIMIT ?", [.int(Int64(limit))]).compactMap { r in
+        try db.rows("SELECT id, listened_at, track_json, state, outcome, uuid, origin_device, provenance, timing, timing_method FROM pending_listens ORDER BY id DESC LIMIT ?",
+                    [.int(Int64(limit))]).compactMap { r in
             guard let id = r[0].int64, let at = r[1].dbl, let j = r[2].string, let state = r[3].string,
                   let track = try? JSONDecoder().decode(TrackInfo.self, from: Data(j.utf8)) else { return nil }
-            return ListenRecord(id: id, listenedAt: Date(timeIntervalSince1970: at), track: track, state: state, outcome: r[4].string)
+            let who = Self.identity(r[5...9])
+            return ListenRecord(id: id, listenedAt: Date(timeIntervalSince1970: at), track: track, state: state, outcome: r[4].string,
+                                uuid: who.uuid, originDevice: who.originDevice, provenance: who.provenance, timing: who.timing, timingMethod: who.timingMethod)
         }
     }
 
@@ -133,14 +167,23 @@ public actor ScrobblePipeline {
     func due() throws -> [PendingListen] {
         let t = now().timeIntervalSince1970
         return try db.rows("""
-                    SELECT id, listened_at, track_json, played, attempts FROM pending_listens
+                    SELECT id, listened_at, track_json, played, attempts, uuid, origin_device, provenance, timing, timing_method FROM pending_listens
                     WHERE (state = 'pending' AND next_attempt <= ?) OR (state = 'sending' AND updated < ?)
                     ORDER BY listened_at
                     """, [.double(t), .double(t - Self.claimTimeout)]).compactMap { r in
             guard let id = r[0].int64, let at = r[1].dbl, let j = r[2].string, let played = r[3].dbl, let att = r[4].int64,
                   let track = try? JSONDecoder().decode(TrackInfo.self, from: Data(j.utf8)) else { return nil }
-            return PendingListen(id: id, listenedAt: Date(timeIntervalSince1970: at), track: track, played: played, attempts: Int(att))
+            return PendingListen(id: id, identity: Self.identity(r[5...9]), listenedAt: Date(timeIntervalSince1970: at), track: track, played: played, attempts: Int(att))
         }
+    }
+
+    /// Columns in the order uuid, origin_device, provenance, timing, timing_method. The migration fills every row, so the fallbacks
+    /// only cover a row written by something else.
+    private static func identity(_ c: ArraySlice<SQLValue>) -> ListenIdentity {
+        let v = Array(c)
+        return ListenIdentity(uuid: v[0].string.flatMap(UUID.init(uuidString:)) ?? UUID(), originDevice: v[1].string ?? "",
+                              provenance: v[2].string.flatMap(ListenProvenance.init(rawValue:)) ?? .live,
+                              timing: v[3].string.flatMap(ListenTiming.init(rawValue:)) ?? .exact, timingMethod: v[4].string)
     }
 
     /// Atomically take a listen for sending. False if another pass (or process) already has it.
@@ -238,7 +281,7 @@ public actor ScrobblePipeline {
     private func submit(_ p: PendingListen, catalogID: String?, isrc: String?) async throws {
         var t = p.track
         if let catalogID { t.catalogID = catalogID }
-        let body = try JSONSerialization.data(withJSONObject: ListenBrainzPayload.single(t, listenedAt: p.listenedAt, isrc: isrc), options: [.sortedKeys])
+        let body = try JSONSerialization.data(withJSONObject: ListenBrainzPayload.single(t, listenedAt: p.listenedAt, isrc: isrc, identity: p.identity), options: [.sortedKeys])
         try await submitter.submit(kind: "single", body: body)
     }
 

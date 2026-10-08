@@ -565,3 +565,94 @@ final class ListenBrainzReaderTests: XCTestCase {
         do { _ = try await s.recentListens(user: "a"); XCTFail() } catch { guard case .transient = error as? SubmitError else { return XCTFail("\(error)") } }
     }
 }
+
+
+// MARK: listen identity (docs/CROSS_DEVICE.md §1)
+
+private func tempDB() -> String { NSTemporaryDirectory() + "pipeline-\(UUID().uuidString)/q.sqlite" }
+
+final class ListenIdentityTests: XCTestCase {
+    func testEveryQueuedListenGetsItsOwnUUIDAndTheDeviceID() async throws {
+        let r = try Rig()
+        try await r.pipeline.enqueue(track: catalogTrack(), listenedAt: r.clock.t, played: 100)
+        try await r.pipeline.enqueue(track: catalogTrack(), listenedAt: r.clock.t.addingTimeInterval(300), played: 100)
+        let rows = try await r.pipeline.recentListens()
+        XCTAssertEqual(Set(rows.map(\.uuid)).count, 2)
+        XCTAssertEqual(Set(rows.map(\.originDevice)), [r.store.deviceID])
+        XCTAssertEqual(Set(rows.map(\.provenance)), [.live])
+        XCTAssertEqual(Set(rows.map(\.timing)), [.exact])
+    }
+
+    func testDeviceIDIsStableAcrossRestartsAndDistinctBetweenInstalls() throws {
+        let path = tempDB()
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        let first = try PipelineStore(path: path).deviceID
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(try PipelineStore(path: path).deviceID, first)
+        XCTAssertNotEqual(try PipelineStore(path: ":memory:").deviceID, first)
+    }
+
+    func testSubmittedListenCarriesTheIdentityKeys() async throws {
+        let r = try Rig(); r.isrc.table["900"] = "ISRC900"
+        try await r.pipeline.enqueue(track: catalogTrack(), listenedAt: r.clock.t, played: 100)
+        let uuid = try await r.pipeline.recentListens()[0].uuid
+        await r.pipeline.processDue()
+        let i = r.sub.info(0)
+        XCTAssertEqual(i["melodiniq_listen_id"] as? String, uuid.uuidString)
+        XCTAssertEqual(i["melodiniq_origin_device"] as? String, r.store.deviceID)
+        XCTAssertEqual(i["melodiniq_provenance"] as? String, "live")
+        XCTAssertEqual(i["melodiniq_timing"] as? String, "exact")
+    }
+
+    func testReconstructedEstimateIsStoredAndSubmittedAsSuch() async throws {
+        let r = try Rig(); r.isrc.table["900"] = "ISRC900"
+        try await r.pipeline.enqueue(track: catalogTrack(), listenedAt: r.clock.t, played: 0,
+                                     provenance: .reconstructed, timing: .estimated, timingMethod: "history-first-seen")
+        let row = try await r.pipeline.recentListens()[0]
+        XCTAssertEqual(row.provenance, .reconstructed)
+        XCTAssertEqual(row.timing, .estimated)
+        await r.pipeline.processDue()
+        XCTAssertEqual(r.sub.info(0)["melodiniq_timing_method"] as? String, "history-first-seen")
+    }
+
+    func testEnqueueingTheSameUUIDTwiceKeepsOneRow() async throws {
+        let r = try Rig()
+        let u = UUID()
+        try await r.pipeline.enqueue(track: catalogTrack(), listenedAt: r.clock.t, played: 100, uuid: u)
+        try await r.pipeline.enqueue(track: catalogTrack(), listenedAt: r.clock.t, played: 100, uuid: u)
+        let rows = try await r.pipeline.recentListens()
+        XCTAssertEqual(rows.count, 1)
+    }
+
+    /// The queue that shipped before identity existed: same DDL as the first version, with rows in every state.
+    func testExistingQueueIsMigratedInPlaceAndNothingIsLost() async throws {
+        let path = tempDB()
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        let track = String(decoding: try JSONEncoder().encode(catalogTrack()), as: UTF8.self)
+        do {
+            let old = try SQLiteDB(path: path)
+            try old.run("""
+            CREATE TABLE pending_listens (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, listened_at REAL NOT NULL, track_json TEXT NOT NULL, played REAL NOT NULL,
+              state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt REAL NOT NULL,
+              outcome TEXT, created REAL NOT NULL, updated REAL NOT NULL)
+            """)
+            for (i, state) in ["done", "pending", "failed"].enumerated() {
+                try old.run("INSERT INTO pending_listens (listened_at, track_json, played, state, next_attempt, created, updated) VALUES (?, ?, 100, ?, 0, 0, 0)",
+                            [.double(1_800_000_000 + Double(i)), .text(track), .text(state)])
+            }
+        }
+        let store = try PipelineStore(path: path)
+        let r = try Rig(store: store)
+        let rows = try await r.pipeline.recentListens()
+        XCTAssertEqual(rows.map(\.state), ["failed", "pending", "done"])
+        XCTAssertEqual(Set(rows.map(\.uuid)).count, 3)
+        XCTAssertEqual(Set(rows.map(\.originDevice)), [store.deviceID])
+        XCTAssertEqual(Set(rows.map(\.provenance)), [.live])
+        XCTAssertEqual(Set(rows.map(\.timing)), [.exact])
+
+        // Opening it again must not touch what the first migration assigned.
+        let again = try await Rig(store: PipelineStore(path: path)).pipeline.recentListens()
+        XCTAssertEqual(again.map(\.uuid), rows.map(\.uuid))
+    }
+}

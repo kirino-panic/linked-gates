@@ -34,10 +34,21 @@ public final class MatchCache: @unchecked Sendable {
 public final class PipelineStore: @unchecked Sendable {
     let db: SQLiteDB
     public let matchCache: MatchCache
+    /// Stable per-install identity, created on first use and kept in this database (so a fresh install is a new device). Not a secret and
+    /// not tied to hardware or the Apple ID; it only says which install produced a listen (docs/CROSS_DEVICE.md §1).
+    public let deviceID: String
 
     public init(path: String) throws {
         db = try SQLiteDB(path: path)
         matchCache = try MatchCache(db: db)
-        try ScrobblePipeline.migrate(db)
+        try db.run("CREATE TABLE IF NOT EXISTS store_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        if let existing = try db.rows("SELECT value FROM store_meta WHERE key = 'device_id'").first?[0].string {
+            deviceID = existing
+        } else {
+            let fresh = UUID().uuidString
+            try db.run("INSERT OR IGNORE INTO store_meta (key, value) VALUES ('device_id', ?)", [.text(fresh)])
+            deviceID = try db.rows("SELECT value FROM store_meta WHERE key = 'device_id'").first?[0].string ?? fresh
+        }
+        try ScrobblePipeline.migrate(db, deviceID: deviceID)
     }
 }

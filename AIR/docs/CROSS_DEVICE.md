@@ -1,6 +1,6 @@
 # Cross-device scrobbling: listen identity, catch-up and iCloud sync
 
-**Status:** plan (2026-10-07), nothing below is built yet. Evidence for every platform claim is in [FINDINGS.md](../FINDINGS.md) ("iOS scrobbling").
+**Status:** plan (2026-10-07). **Built so far (step A, 2026-10-08):** listen identity in the queue and the `melodiniq_*` marking on submitted listens (see "Step A as built" below). Everything else below is not built yet. Evidence for every platform claim is in [FINDINGS.md](../FINDINGS.md) ("iOS scrobbling").
 Labels as defined in [PORTABILITY.md](PORTABILITY.md): **VERIFIED**, **CHECKED**, **REPORTED**, **LIKELY**, **UNKNOWN**.
 
 ## Goals
@@ -73,7 +73,7 @@ Shared caches never loosen matching. A match is exact or refused (rules 2, decis
 
 ## 5. Order of work (Mac first, decided 2026-10-07)
 Platform-neutral work is built and verified on the Mac (signed build available), then the iOS port is a source plus a shell.
-0. **In parallel, early: iOS device spike.** A throwaway logger on the owner's iPhone: is `playbackStoreID` the exact catalog ID for library-view plays; can repeat-one be seen; notification behaviour on backgrounding. The answers shape §1's fields, so get them before the schema is final.
+0. **In parallel, early: iOS device spike (first run done 2026-10-07, results in FINDINGS.md "iOS device spike"; `playbackStoreID` is the exact catalog ID for the library items tried, so §6.1 item 6 leans towards no library-index sync).** A throwaway logger on the owner's iPhone: is `playbackStoreID` the exact catalog ID for library-view plays; can repeat-one be seen; notification behaviour on backgrounding. The answers shape §1's fields, so get them before the schema is final.
 1. **Listen identity** (§1) in `Pipeline`: fields, migration of the existing queue, tests. History UI shows provenance and origin.
 2. **Catch-up on the Mac** (§2): reconstructed candidates from recently played + library play counts, coverage windows from the adapter session, review policy, tests from recorded probes.
    First measure recently-played latency and depth (`melodiniq-probe --watch`).
@@ -123,6 +123,14 @@ Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS a
 - **What replaces it:** (1) deterministic estimated `listened_at` (§6.1 item 3), so a repeated reconstruction is the same listen; (2) one designated catch-up device; (3) `melodiniq_origin_device`, `melodiniq_provenance`, `melodiniq_timing` on every listen as an audit trail; (4) the local queue and CloudKit (later) for cross-device claims.
 - **iPhone-led catch-up (owner):** the iPhone is the default catch-up device (decision 25). The Mac does live capture and, with no iPhone registered, its own catch-up.
 - Whether Multi-Scrobbler de-duplicates identical `(track, listened_at)` is UNKNOWN; test with a deliberate duplicate submission before relying on it.
+
+## Step A as built (2026-10-08)
+- `pending_listens` gained `uuid` (unique), `origin_device`, `provenance` (`live`/`reconstructed`), `timing` (`exact`/`estimated`), `timing_method`. `ScrobblePipeline.migrate` adds them in place and backfills older rows as `live`/`exact` from this install; a second launch changes nothing.
+- `PipelineStore.deviceID`: a UUID created on first use and stored in the same database (`store_meta`), so it is per install, not per Apple ID or machine. A fresh install is a new device.
+- `enqueue(... uuid:provenance:timing:timingMethod:)`: enqueueing the same `uuid` twice keeps one row, which is what makes a repeated reconstruction idempotent.
+- Every submitted `single` listen carries `melodiniq_listen_id`, `melodiniq_origin_device`, `melodiniq_provenance`, `melodiniq_timing` and, for estimates, `melodiniq_timing_method` in `additional_info` (`ListenIdentity` in `Tracker`). `melodiniq_listen_id` goes beyond the three keys named in §7: it is the audit-trail handle for one listen. `playing_now` is not a listen and carries none.
+- Not done yet: the `resolution` field and the `held`/`duplicate` states (nothing sets them until catch-up exists), and showing provenance/origin in the history UI (needs strings, a `ui-preview` render and a real-window check). `ListenRecord` already exposes the fields.
+- Existing server-side rows from before this change have no `melodiniq_*` keys; only new submissions are marked.
 
 ## Open questions
 - ~~CloudKit on a Developer ID–signed Mac build~~ **Verified 2026-10-07, see §8.** The fallbacks (Mac App Store build, or Mac local with the iPhone as claim authority) are not needed.

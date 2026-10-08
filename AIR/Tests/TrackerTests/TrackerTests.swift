@@ -371,6 +371,29 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(i["submission_client"] as? String, "melodiniq")
     }
 
+    func testIdentityKeysMarkEveryListenWithItsOriginAndHonesty() {
+        let id = ListenIdentity(uuid: UUID(), originDevice: "dev-1", provenance: .live, timing: .exact)
+        let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil, identity: id))
+        XCTAssertEqual(i["melodiniq_listen_id"] as? String, id.uuid.uuidString)
+        XCTAssertEqual(i["melodiniq_origin_device"] as? String, "dev-1")
+        XCTAssertEqual(i["melodiniq_provenance"] as? String, "live")
+        XCTAssertEqual(i["melodiniq_timing"] as? String, "exact")
+        XCTAssertNil(i["melodiniq_timing_method"])
+    }
+
+    func testReconstructedListenIsMarkedAsAnEstimateWithItsMethod() {
+        let id = ListenIdentity(uuid: UUID(), originDevice: "dev-1", provenance: .reconstructed, timing: .estimated, timingMethod: "play-count-diff")
+        let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil, identity: id))
+        XCTAssertEqual(i["melodiniq_provenance"] as? String, "reconstructed")
+        XCTAssertEqual(i["melodiniq_timing"] as? String, "estimated")
+        XCTAssertEqual(i["melodiniq_timing_method"] as? String, "play-count-diff")
+    }
+
+    func testPayloadWithoutIdentityCarriesNoMelodiniqKeys() {
+        let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil))
+        XCTAssertTrue(i.keys.filter { $0.hasPrefix("melodiniq_") }.isEmpty)
+    }
+
     func testPlayingNowHasNoListenedAtAndLibraryTrackHasNoIDs() {
         let p = ListenBrainzPayload.playingNow(track(catalog: nil), isrc: nil)
         XCTAssertEqual(p["listen_type"] as? String, "playing_now")
