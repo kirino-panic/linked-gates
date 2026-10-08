@@ -6,7 +6,7 @@ Short records of choices that shape the code, with the reason. Evidence for most
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | The scrobbler is the source of truth for *what/when*; the API only enriches *what the track is* (2026-10-07) | The history endpoint has no timestamps and can't show repeats; the adapter has exact timing but no ISRC. Each fills the other's gap |
+| 1 | The scrobbler is the source of truth for *what/when*; the API only enriches *what the track is* (2026-10-07) | The history endpoint has no timestamps and can't show repeats; the adapter has exact timing but no ISRC. Each fills the other's gap. Planned exception: flagged catch-up listens (decision 23) |
 | 2 | Position and identity come from the mediaremote-adapter, not `com.apple.Music.playerInfo` | On macOS 27 `playerInfo` has no `Store URL`/ID and no position; the adapter exposes `uniqueIdentifier`, elapsed time and the loop counter |
 | 3 | Repeat-one is detected by the `contentItemIdentifier` loop counter; the brief's position rule is only a fallback | Observed identically for library and streamed tracks; position math alone cannot separate a seek-to-0 from a loop |
 | 4 | A seek (even to 0:00) never starts a new listen | Only real play time counts; one instance yields at most one listen |
@@ -29,4 +29,4 @@ Short records of choices that shape the code, with the reason. Evidence for most
 | 21 | Cross-device features are built Mac-first, then the iOS port (2026-10-07, owner) | The shared work is platform-neutral and testable on an already-verified signed Mac build; catch-up helps Mac users on its own. An early iOS device spike runs in parallel so the listen schema isn't migrated twice. See [CROSS_DEVICE.md](CROSS_DEVICE.md) |
 | 22 | No device depends on another being on; each captures, resolves and submits its own listens (2026-10-07, owner) | Macs sleep or are off while the iPhone plays. Sync removes duplicates and repeated work; it is never required for a listen to be sent |
 | 23 | Listens carry a global UUID, origin device and provenance (`live` / `reconstructed`); reconstructed listens are marked as estimates and need a cross-device claim (planned) | Catch-up can't time plays; honesty over fabricated precision. Claims extend decision 15 across devices |
-| 24 | iCloud (CloudKit private DB) syncs listens, coverage, and matching caches (ISRC, match cache, library index), never secrets (planned) | Lets one device's resolution serve the other, keeps status consistent; tokens stay per device under rule 3 |
+| 24 | iCloud (CloudKit private DB) syncs listens, coverage, and matching caches (ISRC, match cache, library index), never secrets (planned) | Lets one device's resolution serve the other, keeps status consistent; tokens stay per device under rule 3 **Cost:** needs the iCloud capability and a provisioning profile (restricted entitlements), unverified under Developer ID; see CROSS_DEVICE §6 |

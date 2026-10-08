@@ -1,7 +1,7 @@
 # Cross-device scrobbling: listen identity, catch-up and iCloud sync
 
 **Status:** plan (2026-10-07), nothing below is built yet. Evidence for every platform claim is in [FINDINGS.md](../FINDINGS.md) ("iOS scrobbling").
-Labels as in [PORTABILITY.md](PORTABILITY.md): **VERIFIED**, **LIKELY**, **UNKNOWN**.
+Labels as defined in [PORTABILITY.md](PORTABILITY.md): **VERIFIED**, **CHECKED**, **REPORTED**, **LIKELY**, **UNKNOWN**.
 
 ## Goals
 - Every listen on every device ends up submitted **exactly once**.
@@ -51,7 +51,7 @@ On the Mac this has value before any iOS app exists: it recovers plays from whil
 
 ## 4. iCloud sync (CloudKit private database)
 - One container shared by both apps, a custom zone, `CKSyncEngine` (iOS 17 / macOS 14+, under our floors). It handles offline queues, change tokens and push hints.
-- Pushes are hints only (low priority, throttled, dropped after force-quit: VERIFIED). Each device also fetches when it runs.
+- Pushes are hints only (low priority, throttled, dropped after force-quit: CHECKED in Apple's documentation). Each device also fetches when it runs.
 
 What syncs:
 
@@ -84,8 +84,43 @@ Platform-neutral work is built and verified on the Mac (signed build available),
 5. **Two-device verification:** races, watermarks, Mac asleep for days, iPhone offline, force-quit.
 6. **Keep-alive decision** (PORTABILITY §7.2) with measured battery cost.
 
+## 6. Review notes and a proposed smaller path (2026-10-07, reviewer; **proposal, awaiting owner approval**)
+Sections 1–5 are unchanged and remain the recorded plan until the owner approves a change. This section records what reconciling them with the rest of the repo turned up.
+
+### 6.1 Problems found
+1. **Principle conflict (resolved in the docs).** AGENTS.md and decision 1 said the API never decides that a listen occurred. Catch-up does exactly that: a play shows up in recently-played, or a play count rises.
+   If built, this is a deliberate exception, limited to listens flagged `reconstructed`; AGENTS.md and decision 1 now say so.
+2. **"Honest timing" exists only locally.** §1 marks a listen `estimated` in the app's own database, but nothing says how the *server* learns that, so downstream statistics would count an estimated time as a real one.
+   Proposed: submit reconstructed listens with `additional_info` keys (ListenBrainz keeps unknown keys): `melodiniq_provenance: "reconstructed"`, `melodiniq_timing: "estimated"` plus the method, and `melodiniq_origin_device` on **every** listen, live ones included.
+3. **Reconstruction must be idempotent.** The same unexplained play seen on two runs, or by two devices, must yield the same `listened_at`, or the server stores it twice. Derive the estimated time deterministically from the evidence
+   (the library `lastPlayedDate` when present, otherwise a fixed rule on first-seen time rounded to a bucket) and key each candidate by (catalog ID, bucket).
+4. **The order puts the most valuable piece last.** §5 builds CloudKit on the Mac before the iOS app exists, yet the iOS live source and shell depend on none of it.
+5. **CloudKit's cost is understated.** It needs the iCloud capability and a provisioning profile (restricted entitlements). The verified Mac setup has neither: MusicKit needs neither. Under Developer ID it is unverified and touches the release pipeline.
+   The CloudKit schema must also be deployed to production in the CloudKit Dashboard before release builds can use it.
+6. **The library-index sync premise is untested.** §4 syncs the library index so the iPhone avoids a ~46-page crawl. If `playbackStoreID` is the exact catalog ID for library-view plays (device-spike question 2), the iPhone may not need the index at all.
+   An incremental, resumable crawl spread over several background slots is another alternative. Decide after the spike.
+
+### 6.2 Proposed smaller path (same goals)
+Make the **ListenBrainz server the coordination point**, and add machinery only when measurement shows a need.
+- **Dedup against the server first.** §3's "server check" becomes the primary mechanism: before submitting any reconstructed candidate, ask the server for recent listens of the same recording within ± (track duration + slack) of the estimate, and drop the candidate if one exists.
+  Live listens are submitted seconds after the threshold, so a short hold on candidates covers the race.
+- **One designated catch-up device** (a setting; default the iPhone when the iOS app is installed, else the Mac), so two devices never reconstruct the same account-wide history. Per-device library play-count diffs are naturally per-device.
+- **Deterministic estimated times** (6.1 item 3), so even a rare double submission is the same listen.
+- **Catch-up is opt-in**, flagged on the server (6.1 item 2), with a cap and an expiry on held candidates.
+- **Keep from §1:** uuid, origin device, provenance and timing in the queue. They are cheap, every variant needs them, and the existing queue should be migrated early.
+- **CloudKit becomes a later phase**, built only if, after the steps below, we measure real duplicates, repeated resolution cost, or a need for a cross-device history view. First verify CloudKit under Developer ID, and disclose the capability (rule 9).
+
+### 6.3 Proposed order
+- **A.** Identity fields and the server-visible marking in `Pipeline` (on the Mac). In parallel, the iOS device spike (§5 step 0).
+- **B.** The iOS live source and shell ([PORTABILITY.md](PORTABILITY.md) §3–§6), a personal/ad-hoc build first (keep-alive decision, PORTABILITY §7.2).
+- **C.** Catch-up: opt-in, designated device, server dedup. Mac first, then iOS.
+- **D.** Measure. Only then decide on CloudKit.
+
+Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS app, and step 3 (CloudKit) becomes D.
+
 ## Open questions
 - Recently-played depth and latency (catch-up frequency depends on them).
 - CloudKit with Developer ID distribution.
 - Does the owner's ListenBrainz-compatible server support deleting a listen (for "exact replaces estimate")?
 - Maximum hold for reconstructed listens; default review policy for uncorroborated candidates.
+- Does the owner's ListenBrainz-compatible server support querying recent listens by time range (needed for the server dedup in 6.2)?

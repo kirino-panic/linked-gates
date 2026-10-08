@@ -61,7 +61,7 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
 - `RequestAuthorizer` makes credentials pluggable: `NativeAuthorizer` adds nothing (MusicKit attaches the developer and user tokens), `JWTAuthorizer` signs from a `.p8` (CLI).
 - `MusicKitTransport` sends `URLRequest`s through `MusicDataRequest`; on API errors it returns `error.originalResponse` so status handling is identical to plain HTTP.
 - `AppleMusicAccess` (in `MelodiniqCore`) bundles `isAuthorized`, `storefront`, transport and authorizer: the seam tests use instead of real MusicKit.
-- Verified on a development-signed **and** a Developer ID-signed, non-sandboxed build: no provisioning profile and no entitlements are required, only the
+- Verified on a development-signed **and** a Developer ID-signed, non-sandboxed build: no provisioning profile and no entitlements are required **for MusicKit** (anything with restricted entitlements, such as iCloud/CloudKit, would need a profile), only the
   MusicKit App Service on the identifier and the `NSAppleMusicUsageDescription` Info.plist string.
 
 ## Settings, secrets, state on disk
@@ -77,4 +77,4 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
 - **Direct download (Developer ID):** works, including MusicKit tokens and the helper (verified). Notarization is scripted (`scripts/release.sh`).
 - **Mac App Store:** the perl-loaded helper is a private-API workaround and needs a non-sandboxed app, so a store build needs a different `PlaybackSource` built on public APIs
   (expected to be less accurate: no loop counter). Unbuilt.
-- **iOS:** all portable targets cross-compile for iOS; it needs a MusicKit-based `PlaybackSource` and, realistically, near-real-time at best because iOS suspends background apps. Unbuilt.
+- **iOS:** all portable targets cross-compile for iOS; it needs its own `PlaybackSource`. No public API delivers Music.app track changes to a suspended app, so exact live capture works only while the process is alive; the design (live capture, flagged catch-up, optional keep-alive) and its open questions are in [PORTABILITY.md §7](PORTABILITY.md) and [CROSS_DEVICE.md](CROSS_DEVICE.md). Unbuilt.

@@ -503,3 +503,9 @@ Three parallel desk-research passes; the load-bearing claims were re-checked by 
   - Lacks: track ID, ISRC and catalog ID (Shelf Content Identifier ~0.5% filled).
   - Manual request, up to ~7 days lag, no API.
   - Only usable to re-time plays already identified exactly, never to identify them (hard rule 2).
+
+## Reconciliation review of the iOS / cross-device documents (2026-10-07)
+History was linear (my commit then the other agent's); the work to reconcile was in the content. Fixed: (1) the "API never decides whether a listen occurred" rule contradicted the catch-up plan, so it now states the planned, flagged exception (AGENTS.md, decision 1);
+(2) the VERIFIED label had been applied to forum posts, a vendor FAQ and read-only source reading; the convention is now VERIFIED / CHECKED / REPORTED / LIKELY / UNKNOWN and the iOS text was relabelled; (3) ARCHITECTURE no longer says iOS is "near-real-time at best" and notes that
+"no profile/entitlements" holds for MusicKit only (CloudKit would need a profile); (4) decision 24 now carries its cost. Open for the owner: the proposed smaller path and re-ordering in CROSS_DEVICE.md §6 (server-side dedup, a designated catch-up device, server-visible marking of estimates, CloudKit deferred until measured).
+

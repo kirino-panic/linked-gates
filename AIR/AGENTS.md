@@ -9,9 +9,14 @@ scrobble. It is a menu-bar app (SwiftUI, macOS 15+) plus a portable Swift packag
 
 ## The one-paragraph model
 The **scrobbler is the source of truth for what happened and when** (real play time, repeats, skips, pauses). The **Apple Music API only enriches
-what the track is** (catalog ID, ISRC). Nothing from the API ever decides whether a listen occurred. A *source* turns Music.app activity into
+what the track is** (catalog ID, ISRC). Nothing from the API decides whether a listen occurred, with one **planned, owner-approved exception**: flagged *catch-up* (reconstructed) listens, which are never presented as exact ([docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)). A *source* turns Music.app activity into
 `PlaybackEvent`s; a pure *tracker* decides when a listen happened; a persistent *pipeline* enriches it and submits it. Listens are queued with their
 real `listened_at`, so outages and slow lookups lose nothing.
+
+## Planned, not built
+iOS app, listen identity (uuid / origin device / provenance / timing), catch-up (reconstructed listens) and possibly iCloud sync are **plans**, not code: read
+[docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) and [docs/PORTABILITY.md](docs/PORTABILITY.md) before changing the queue schema, `ListenRecord`, or `PlaybackEvent`.
+Whatever is built, an **estimated time must never be submitted or shown as exact**.
 
 ## Hard rules (each one cost something to learn)
 1. **Never ship, store or ask for an Apple developer key/token in the app.** Apple Music access in the app is native MusicKit only

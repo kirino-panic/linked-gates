@@ -1,8 +1,10 @@
 # Cross-platform portability (macOS → iOS, and other editions)
 
 **Audience:** an agent (or person) building the iOS app. Read [AGENTS.md](../AGENTS.md) first; its hard rules apply to every platform.
-**Honesty convention used below:** **VERIFIED** = checked in this repo on a real build or by compiling; **LIKELY** = general platform knowledge not yet tested here;
-**UNKNOWN** = a question you must answer by experiment. Do not promote a LIKELY or UNKNOWN to a fact without testing it, and record results in [FINDINGS.md](../FINDINGS.md).
+**Honesty convention used below** (same labels in [CROSS_DEVICE.md](CROSS_DEVICE.md) and [FINDINGS.md](../FINDINGS.md)):
+**VERIFIED** = observed in this repo on a real build, or by compiling/running our own code · **CHECKED** = read first-hand from a primary source (official documentation, a vendor page, someone's source code) but not run here ·
+**REPORTED** = secondhand (forum posts, reviews, anecdotes) · **LIKELY** = general platform knowledge or inference, untested · **UNKNOWN** = a question to answer by experiment.
+Never promote CHECKED, REPORTED, LIKELY or UNKNOWN to VERIFIED without testing it, and record results in [FINDINGS.md](../FINDINGS.md).
 
 ## 1. Summary
 | Layer | Shared with iOS? | Notes |
@@ -110,15 +112,15 @@ The macOS source works because a private-API workaround exposes what Music.app p
 
 | Signal | Identity | Timing | Coverage | Status |
 |---|---|---|---|---|
-| `MPMusicPlayerController.systemMusicPlayer` (notifications + polling `nowPlayingItem`, `currentPlaybackTime`, `playbackState`) | `playbackStoreID`: LIKELY the catalog ID for Apple Music items; nil `nowPlayingItem` for home sharing | Real, but **only while our process runs** | Plays from Music.app, Siri, lock screen, CarPlay on this phone | Notifications stopping when suspended: VERIFIED (reports). Exactness of `playbackStoreID` for library-view plays: UNKNOWN |
-| MusicKit `SystemMusicPlayer` | `currentEntry` only (no queue) | Same | Same | VERIFIED (Apple engineer) |
-| Library `MPMediaItem.playCount` / `lastPlayedDate` diffs | persistent ID → `LibraryIndex` | Only the *last* play's time; earlier repeats untimed | Library items only; counts reported to lag or stay nil for streams | VERIFIED limits (Eavescrob FAQ, forums) |
-| `/v1/me/recent/played/tracks` | Exact catalog ID (+ ISRC for `songs`) | **None** | Repeats collapsed; depth now UNKNOWN (50 in 2021, ~160–200 in 2026 reports); some playback surfaces silently missing on some accounts since Aug 2026 | VERIFIED (our probe + forums) |
-| Apple privacy export (Play Activity CSV) | **No track ID/ISRC** | Exact per-play times, duration, end reason, repeat flag | Everything; manual, ~7 days late | VERIFIED (column list) |
+| `MPMusicPlayerController.systemMusicPlayer` (notifications + polling `nowPlayingItem`, `currentPlaybackTime`, `playbackState`) | `playbackStoreID`: LIKELY the catalog ID for Apple Music items; nil `nowPlayingItem` for home sharing | Real, but **only while our process runs** | Plays from Music.app, Siri, lock screen, CarPlay on this phone | Notifications stopping when suspended: REPORTED (forums, Apple DTS replies). Exactness of `playbackStoreID` for library-view plays: UNKNOWN |
+| MusicKit `SystemMusicPlayer` | `currentEntry` only (no queue) | Same | Same | REPORTED (Apple engineer on the forums) |
+| Library `MPMediaItem.playCount` / `lastPlayedDate` diffs | persistent ID → `LibraryIndex` | Only the *last* play's time; earlier repeats untimed | Library items only; counts reported to lag or stay nil for streams | REPORTED limits (vendor FAQ, forums) |
+| `/v1/me/recent/played/tracks` | Exact catalog ID (+ ISRC for `songs`) | **None** | Repeats collapsed; depth now UNKNOWN (50 in 2021, ~160–200 in 2026 reports); some playback surfaces silently missing on some accounts since Aug 2026 | VERIFIED by our probe: no timestamp key, `limit` 10, paged by `offset`. REPORTED (forums): depth, per-surface gaps |
+| Apple privacy export (Play Activity CSV) | **No track ID/ISRC** | Exact per-play times, duration, end reason, repeat flag | Everything; manual, ~7 days late | CHECKED (published column list) |
 | App's own player (`ApplicationMusicPlayer`) | Exact | Exact; stays alive legitimately (it is playing audio) | Only plays started in *our* app | LIKELY |
 
 **Conclusion.** Exact timing plus exact identity together is available only from the system player, and only while our process is alive.
-- The open-source scrobbler memor keeps itself alive with the `audio` background mode and a perpetual silent `AVAudioEngine` mixed with other audio (VERIFIED by reading its source). It restarts the engine after interruptions, media-services resets and route changes.
+- The open-source scrobbler memor keeps itself alive with the `audio` background mode and a perpetual silent `AVAudioEngine` mixed with other audio (CHECKED by reading its source). It restarts the engine after interruptions, media-services resets and route changes.
 - Marvis Pro LIKELY combines live observation kept alive during playback with a "bulk scrobble" catch-up that synthesises timestamps. Its keep-alive mechanism is UNKNOWN.
 - **App Review rejects silent keep-alive (guideline 2.5.4).** Whether we use it depends on how the iOS app is distributed (§7.2).
 
