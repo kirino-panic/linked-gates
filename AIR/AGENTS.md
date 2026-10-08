@@ -46,10 +46,11 @@ Whatever is built, an **estimated time must never be submitted or shown as exact
 | `ISRCResolver` | `ISRCResolver` (catalog ID → ISRC, SQLite cache), `RequestAuthorizer` (`JWTAuthorizer` / `NativeAuthorizer`), `DeveloperTokenGenerator` (CLI), `HTTPTransport` | portable |
 | `MusicUser` | `AppleMusicUserAPI` (`/v1/me/...`, paging, retry), `LibraryIndex`, Keychain token stores, web sign-in server (CLI) | portable |
 | `MusicKitBridge` | `MusicKitTransport` (an `HTTPTransport` over `MusicDataRequest`), `NativeAppleMusic` | Apple platforms |
-| `Pipeline` | persistent queue (SQLite), `ListenResolver`, `MatchCache`, `ScrobblePipeline`, `ListenBrainzSubmitter`, providers | portable |
+| `Pipeline` | persistent queue (SQLite) with listen identity, `ListenResolver`, `MatchCache`, `ScrobblePipeline`, `CatchUp` (play-count diffs → flagged reconstructed listens; not wired in yet), `ListenBrainzSubmitter`, providers | portable |
 | `MelodiniqStrings` | `Strings`, `Str`, override-file logic | portable |
 | `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
 | `AdapterSource` | the macOS `PlaybackSource`: runs the helper process, heartbeat, restart | macOS only |
+| `SystemPlayerSource` | the iOS `PlaybackSource`: reads the system Music player into `PlayerSnapshot`s for `SystemPlayerNormalizer` (in `Tracker`); foreground only | iOS only |
 | `MelodiniqUI` | SwiftUI screens (popover, history, settings, onboarding), preview data | portable |
 | executables | `melodiniq-live` (CLI driver), `melodiniq-auth`, `melodiniq-probe`, `resolve-isrc`, `dry-run`, `ui-preview` (screen renders), `spike-logger` (evidence logger) | macOS |
 

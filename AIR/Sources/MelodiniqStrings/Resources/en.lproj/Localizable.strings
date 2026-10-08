@@ -133,4 +133,5 @@
 "source.selfTestFailed" = "The playback helper’s self-test failed (exit %1$d). macOS may have blocked it.";
 "source.cannotRun" = "Can’t run %1$@";
 "source.couldNotStart" = "Couldn’t start the playback helper: %1$@";
+"source.systemPlayerDenied" = "Melodiniq can’t see what’s playing. Allow access to Media & Apple Music in Settings.";
 "source.exited" = "The playback helper stopped (status %1$d). Restarting…";
