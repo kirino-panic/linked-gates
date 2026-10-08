@@ -1,0 +1,2 @@
+// Uses the real bundle ID and team from the untracked App/Local.xcconfig: the probe tests the identity that will ship.
+#include "../../App/Local.xcconfig"

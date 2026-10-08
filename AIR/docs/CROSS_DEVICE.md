@@ -125,9 +125,22 @@ Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS a
 - Whether Multi-Scrobbler de-duplicates identical `(track, listened_at)` is UNKNOWN; test with a deliberate duplicate submission before relying on it.
 
 ## Open questions
-- CloudKit on a Developer ID–signed Mac build is the largest unknown: check it first. Fallback if it cannot work: the Mac syncs through a Mac App Store build, or the Mac stays local and the iPhone is the only claim authority.
+- ~~CloudKit on a Developer ID–signed Mac build~~ **Verified 2026-10-07, see §8.** The fallbacks (Mac App Store build, or Mac local with the iPhone as claim authority) are not needed.
 - Recently-played depth and latency (catch-up frequency depends on them).
-- CloudKit with Developer ID distribution.
 - Does the owner's ListenBrainz-compatible server support deleting a listen (for "exact replaces estimate")?
 - Maximum hold for reconstructed listens; default review policy for uncorroborated candidates.
 - Multi-Scrobbler duplicate rules (no read-back exists; see §7).
+
+## 8. CloudKit feasibility check: result (2026-10-07)
+**Verdict: works.** A Developer ID-signed, hardened-runtime, **non-sandboxed**, notarized and stapled build, launched outside Xcode (Gatekeeper: "Notarized Developer ID"), reached the private database of container `iCloud.com.example.Melodiniq`: account available, zone created, record saved, fetched and deleted.
+Probe: `Tools/CloudKitProbe`, run with `scripts/probe-cloudkit.sh devid` (`NOTARIZE=1` to notarize).
+Not tested: two devices, `CKSyncEngine`, restore after a fresh install, a CloudKit-linked build of the real app.
+
+What it took (the release pipeline must repeat all of it):
+- **App ID** has iCloud with CloudKit and the container (account change, disclosed per rule 9). Containers cannot be deleted.
+- **Entitlements:** `icloud-services = [CloudKit]` and `icloud-container-identifiers`. Export added `icloud-container-environment = Production`, `application-identifier` and `team-identifier` automatically; verify with `codesign -d --ent :-`. No sandbox entitlement is needed.
+- **Provisioning profile:** Xcode embeds `embedded.provisionprofile` on export. Restricted entitlements make `xcodebuild archive` need a *development* profile first, and that needs **a registered device**. Without one the archive fails ("Your team has no devices"). The Mac was registered for this check. MusicKit-only builds never needed it.
+- **Production schema:** a Developer ID build is always Production, and Production cannot create record types ("Cannot create new type ... in production schema"). Create each record type in the Development schema in the CloudKit Console, then **Deploy Schema Changes** to Production, before any build uses it. Deployed schema can only be added to. Every later schema change repeats this.
+- **API gotcha:** `modifyRecords` reports per-record failures in its results and does not throw. Check `saveResults` / `deleteResults`, or a failed save looks like a success (this hid the schema error in the first run of the probe).
+
+Side effects left in the account: the iCloud/CloudKit service on the App ID, the container, the registered Mac, and a deployed `ProbeRecord` type in the production schema (harmless, unused; the real schema will be designed separately). The probe app uses the real bundle ID, so installing it replaces nothing but shares the container.

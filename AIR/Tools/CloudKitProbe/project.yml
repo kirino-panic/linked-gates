@@ -1,0 +1,34 @@
+name: CloudKitProbe
+options:
+  bundleIdPrefix: app.melodiniq
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  CloudKitProbe:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: CloudKitProbe
+        LSUIElement: true
+    # Deliberately NOT sandboxed, like the real app. Container and profile come from the portal (see README.md).
+    entitlements:
+      path: CloudKitProbe.entitlements
+      properties:
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.example.Melodiniq]
+    configFiles:
+      Debug: Probe.xcconfig
+      Release: Probe.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: CloudKitProbe
+        GENERATE_INFOPLIST_FILE: NO
