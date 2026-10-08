@@ -19,6 +19,7 @@ final class Spike {
     private var handle: FileHandle?
     private var timer: Timer?
     private var bag = Set<AnyCancellable>()
+    private var seenIDs = Set<String>()
     private let bootUptime = ProcessInfo.processInfo.systemUptime
 
     init() {
@@ -49,7 +50,10 @@ final class Spike {
                      UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification, UIApplication.willTerminateNotification,
                      UIApplication.didReceiveMemoryWarningNotification] {
             nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
-                MainActor.assumeIsolated { self?.log("app", ["event": n.name.rawValue]) }
+                MainActor.assumeIsolated {
+                    self?.log("app", ["event": n.name.rawValue])
+                    if n.name == UIApplication.didBecomeActiveNotification { self?.playCounts(reason: "became-active") }
+                }
             }
         }
         // MusicKit's player publishes its own state changes; log them as a separate stream.
@@ -77,6 +81,7 @@ final class Spike {
             "indexInQueue": mp.indexOfNowPlayingItem,
         ]
         if let i = mp.nowPlayingItem {
+            if i.playbackStoreID != "0" { seenIDs.insert(i.playbackStoreID) }
             f["item"] = [
                 "title": i.title ?? "", "artist": i.artist ?? "", "album": i.albumTitle ?? "",
                 "playbackStoreID": i.playbackStoreID, "persistentID": "\(i.persistentID)",
@@ -104,6 +109,56 @@ final class Spike {
         }
         f["musickit"] = mk
         log("player", f)
+    }
+
+    /// Library play counts for every item seen so far, read by exact store ID. A repeat-one loop played while the app was suspended leaves no
+    /// event; if the count still rises by the number of loops, catch-up can recover repeats from it.
+    func playCounts(reason: String, extra: [String] = []) {
+        // playbackStoreID is not a filterable MPMediaItem property (a predicate on it raises NSInvalidArgumentException: the first version of
+        // this crashed the app), so read the song list once and match by exact ID here.
+        let wanted = seenIDs.union(extra)
+        var byID: [String: [MPMediaItem]] = [:]
+        for i in MPMediaQuery.songs().items ?? [] where wanted.contains(i.playbackStoreID) { byID[i.playbackStoreID, default: []].append(i) }
+        var rows: [[String: Any]] = []
+        for id in wanted.sorted() {
+            guard let items = byID[id] else { rows.append(["id": id, "inLibrary": false]); continue }
+            for i in items {
+                rows.append(["id": id, "inLibrary": true, "title": i.title ?? "", "playCount": i.playCount, "skipCount": i.skipCount,
+                             "lastPlayed": i.lastPlayedDate.map { $0.timeIntervalSince1970 } ?? NSNull(), "isCloudItem": i.isCloudItem,
+                             "persistentID": "\(i.persistentID)"])
+            }
+        }
+        log("playCounts", ["reason": reason, "items": rows])
+    }
+
+    /// Same IDs through the raw HTTP path the Mac app uses (`MusicDataRequest`, JSON untouched), to see whether the typed `Song` decoding
+    /// failure (DecodingError.dataCorrupted on some tracks) comes from the model or from the data. Logs the full error and the raw body.
+    func rawLookup(_ ids: [String]) {
+        Task {
+            let sf = (try? await MusicDataRequest.currentCountryCode.lowercased()) ?? "us"
+            for id in ids where !id.isEmpty {
+                var f: [String: Any] = ["id": id, "storefront": sf]
+                if let url = URL(string: "https://api.music.apple.com/v1/catalog/\(sf)/songs/\(id)") {
+                    do {
+                        let r = try await MusicDataRequest(urlRequest: URLRequest(url: url)).response()
+                        f["status"] = r.urlResponse.statusCode
+                        f["bytes"] = r.data.count
+                        if let o = try? JSONSerialization.jsonObject(with: r.data) as? [String: Any],
+                           let a = ((o["data"] as? [[String: Any]])?.first?["attributes"]) as? [String: Any] {
+                            f["name"] = a["name"] ?? NSNull(); f["isrc"] = a["isrc"] ?? NSNull(); f["attributeKeys"] = (a.keys.sorted())
+                            f["releaseDate"] = a["releaseDate"] ?? NSNull(); f["contentRating"] = a["contentRating"] ?? NSNull()
+                            f["audioVariants"] = a["audioVariants"] ?? NSNull()
+                        }
+                        f["body"] = String(decoding: r.data.prefix(6000), as: UTF8.self)
+                    } catch { f["error"] = "\(error)" }
+                }
+                log("rawLookup", f)
+                // And the typed model again, with the whole error rather than a prefix.
+                do { _ = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id)).response(); f = ["id": id, "typed": "ok"] }
+                catch { f = ["id": id, "typed": "failed", "error": "\(error)"] }
+                log("typedLookup", f)
+            }
+        }
     }
 
     /// Exact-ID catalog lookups (never text search, rule 2): does each `playbackStoreID` the player reported resolve to a catalog song that is

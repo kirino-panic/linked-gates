@@ -15,7 +15,8 @@ struct SpikeApp: App {
 
 struct SpikeView: View {
     var spike: Spike
-    @State private var ids = "1358549687,1866660223,6359794604,8021528906,1626304742,1626305508,1626305762,577741027,1651290199,1651286048"
+    @State private var ids = "1626305508,1626305762,577741027,1651290199,1651286048"
+    private var idList: [String] { ids.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) } }
     private let scenarios = ["library-song", "catalog-song", "repeat-one", "repeat-all-single", "queued-twice", "pause-seek-skip", "bg-start", "bg-end"]
 
     var body: some View {
@@ -23,11 +24,15 @@ struct SpikeView: View {
             Text(spike.status).font(.footnote)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], spacing: 6) {
                 ForEach(scenarios, id: \.self) { name in
-                    Button(name) { spike.log("marker", ["label": name]) }.buttonStyle(.borderedProminent).font(.caption)
+                    Button(name) { spike.log("marker", ["label": name]); spike.playCounts(reason: "marker:" + name, extra: idList) }.buttonStyle(.borderedProminent).font(.caption)
                 }
             }
             TextField("catalog IDs", text: $ids).textFieldStyle(.roundedBorder).font(.caption)
-            Button("Look up IDs (exact, MusicKit)") { spike.lookup(ids.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }) }
+            HStack {
+                Button("Look up IDs (typed)") { spike.lookup(idList) }
+                Button("Raw JSON lookup") { spike.rawLookup(idList) }
+                Button("Play counts") { spike.playCounts(reason: "manual", extra: idList) }
+            }.font(.caption).buttonStyle(.bordered)
             Button("Snapshot now") { spike.snapshot(reason: "manual") }
             Text("\(spike.lineCount) lines · \(spike.fileName)").font(.caption).foregroundStyle(.secondary)
             ScrollView {
