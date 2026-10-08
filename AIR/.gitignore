@@ -12,3 +12,4 @@ ui-snapshots/
 App/Local.xcconfig
 .swiftpm/
 xcuserdata/
+Tools/IOSPlaybackSpike/IOSPlaybackSpike.xcodeproj/

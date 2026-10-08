@@ -519,3 +519,22 @@ History was linear (my commit then the other agent's); the work to reconcile was
   - Multi-Scrobbler reads `isrc`, `duration`/`duration_ms`, `duration_played`, `music_service(_name)`, `submission_client` on ingest.
   - Its own duplicate/matching rules were not read. UNKNOWN.
 - **Consequence:** server-side marking is feasible only as a hint stored in Multi-Scrobbler; the "dedup against the server" idea in CROSS_DEVICE §6.2 is impossible on this endpoint.
+
+## iOS device spike, first run (2026-10-07): VERIFIED on an iPhone 17 Pro Max, iOS 27.0
+Throwaway logger `Tools/IOSPlaybackSpike` (`scripts/spike-ios.sh`, logs pulled to the git-ignored `logs/ios-spike/`). It records the system player
+(`MPMusicPlayerController.systemMusicPlayer`) and MusicKit's `SystemMusicPlayer` to JSONL with a 1 s heartbeat. Signed development build (the iPhone was registered with the team for this).
+The tester switched to the Music app to start playback, so most of the run had the spike **backgrounded**; one stretch (≈150 s) had it foregrounded while music played.
+
+**Verified**
+- **Suspended app observes nothing in real time.** Every background period shows a heartbeat gap (8 s to 191 s). On return, all missed notifications arrive in one burst stamped with the resume time. Items played while suspended have no usable times. Live capture on iOS needs the process alive; everything else is catch-up.
+- **Foreground, repeat-one is visible by position wrap.** On a 51 s track: one `PlaybackStateDidChange` per loop (≈50.7 s apart), position 51 → 0.1, and **no** now-playing-item-change. Matches the tracker's wrap rule (PORTABILITY §7.7).
+- **`repeatMode` is readable** (observed none → all → one → none; raw values 1, 3, 2, 1).
+- **`playbackStoreID` is a real catalog ID, for library items too.** Seven IDs seen, including three with `isCloudItem == false` (two with `hasProtectedAsset == true`), were looked up by exact ID (`MusicCatalogResourceRequest<Song>`, not text search). Every one returned the same title, artist and duration the player reported (7 of 7). So for these, **the iPhone does not need `LibraryIndex` to find the catalog ID**; it still needs the API for the ISRC.
+- **Neither player source exposes an ISRC** (`isrc` was null in every snapshot, from `MPMediaItem` and from MusicKit's `Song`). The catalog lookup does: it returned ISRCs for all seven.
+- **MusicKit's `SystemMusicPlayer` entry lags the `MPMusicPlayerController` item by a beat** right after a change; they agree afterwards. Use one source for the identity of a listen.
+
+**Not proven / new risks**
+- Every item had a non-zero store ID. A library song with **no** store ID (local file, never matched) was not in the sample, so the "refuse, do not guess" path on iOS is untested. The Mac's `LibraryIndex` stays as the fallback for that case.
+- **MusicKit threw `DecodingError.dataCorrupted` on 3 of 10 catalog lookups** (*Bezos II*, *Bezos III*, *Boss Battle: Time Eater*), on iOS 27.0. Cause unknown. If the iOS source resolves ISRCs through the typed `Song` model it can fail on some tracks; the existing path (`MusicKitTransport` over `MusicDataRequest`, raw JSON) may be more robust. Check before relying on it.
+- Backgrounded repeat-one, "same song queued twice", and the silent keep-alive were not exercised. The play-count delta for a track looped while suspended was not captured (only the current item's count is logged).
+- Single device, single OS version.

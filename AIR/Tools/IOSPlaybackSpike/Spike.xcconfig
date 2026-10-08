@@ -1,0 +1,2 @@
+// Uses the real bundle ID and team from the untracked App/Local.xcconfig: MusicKit is enabled on that App ID, and the spike must test that identity.
+#include "../../App/Local.xcconfig"
