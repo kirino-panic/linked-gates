@@ -9,14 +9,22 @@ scrobble. It is a menu-bar app (SwiftUI, macOS 15+) plus a portable Swift packag
 
 ## The one-paragraph model
 The **scrobbler is the source of truth for what happened and when** (real play time, repeats, skips, pauses). The **Apple Music API only enriches
-what the track is** (catalog ID, ISRC). Nothing from the API decides whether a listen occurred, with one **planned, owner-approved exception**: flagged *catch-up* (reconstructed) listens, which are never presented as exact ([docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)). A *source* turns Music.app activity into
+what the track is** (catalog ID, ISRC). Nothing from the API decides whether a listen occurred, with one **owner-approved exception**: flagged *catch-up* (reconstructed) listens, which are never presented as exact ([docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)). A *source* turns Music.app activity into
 `PlaybackEvent`s; a pure *tracker* decides when a listen happened; a persistent *pipeline* enriches it and submits it. Listens are queued with their
 real `listened_at`, so outages and slow lookups lose nothing.
 
-## Planned, not built
-iOS app, listen identity (uuid / origin device / provenance / timing), catch-up (reconstructed listens) and possibly iCloud sync are **plans**, not code: read
-[docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) and [docs/PORTABILITY.md](docs/PORTABILITY.md) before changing the queue schema, `ListenRecord`, or `PlaybackEvent`.
-Whatever is built, an **estimated time must never be submitted or shown as exact**.
+## Built, and still planned (cross-device)
+**Built and tested on the Mac (not yet running in the app):**
+- **Listen identity:** every queued listen has a `uuid`, origin device, provenance (`live`/`reconstructed`) and timing (`exact`/`estimated`); submitted listens carry `melodiniq_*` keys in `additional_info`.
+- **Catch-up core** (`Pipeline/CatchUp.swift`): play-count diffs become flagged `reconstructed`/`estimated` listens. **Not wired into the engine or any app, and off by default.**
+- **iOS live source:** `SystemPlayerNormalizer` (in `Tracker`, tested on real device sessions), `SystemPlayerSource` and `MediaLibraryPlayCounts` (iOS only; compiled, **not yet run integrated on a device**; foreground only). `Tools/IOSPlaybackSpike` is the throwaway device logger (`scripts/spike-ios.sh`).
+
+**Still planned:** the iOS app shell, wiring catch-up into an app, CloudKit sync (owner wants it as the way to prevent cross-device collisions), the background keep-alive decision.
+Read [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) and [docs/PORTABILITY.md](docs/PORTABILITY.md) before changing the queue schema, `ListenRecord`, or `PlaybackEvent`.
+
+Two rules that follow from the evidence (FINDINGS.md):
+- An **estimated time must never be submitted or shown as exact**.
+- **Library play counts sync between devices (eventually).** Do not enable catch-up on two devices before CloudKit (or another way to share each device's listens) exists, or each will reconstruct the other's plays.
 
 ## Hard rules (each one cost something to learn)
 1. **Never ship, store or ask for an Apple developer key/token in the app.** Apple Music access in the app is native MusicKit only
@@ -67,6 +75,7 @@ cd App && xcodegen generate && xcodebuild -project Melodiniq.xcodeproj -scheme M
   -derivedDataPath ../build/xcode -allowProvisioningUpdates build
 scripts/probe-musickit.sh                        # signed-build check: MusicKit auth + catalog/library/history + helper
 scripts/release.sh                               # Developer ID export, notarize, staple, DMG
+scripts/spike-ios.sh [pull]                      # build/install the iOS device spike on the connected iPhone; `pull` copies its logs to logs/ios-spike/
 ```
 Full setup (signing values, MusicKit service, notarization profile): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
