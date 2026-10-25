@@ -134,6 +134,34 @@ final class SystemPlayerNormalizerTests: XCTestCase {
         XCTAssertTrue(r.listens.isEmpty, "20 s + 20 s of observed play on a 100 s song is under the threshold; the gap must add nothing")
     }
 
+    // A song that carries on across a suspension is proven to have played continuously when its position advanced exactly as much as the
+    // clock did (a pause makes it advance less, a seek makes it jump). Without this a song heard mostly while the app was suspended never reaches
+    // its threshold: the Now Playing screen showed 0:38 of credit for a play that was 3:05 in (iPhone, 2026-10-25).
+    func testPlaybackThatProvablyContinuedAcrossASuspensionIsCredited() {
+        let i = item(duration: 200)                                    // threshold 100 s
+        var snaps = steady(from: 0, to: 20, item: i)                   // 20 s watched
+        snaps += steady(from: 120, to: 130, startPos: 120, item: i)    // away 100 s; position advanced 100 s: it never stopped
+        let r = replay(snaps)
+        XCTAssertEqual(r.listens.count, 1)
+        XCTAssertEqual(r.listens[0].1, at(0), "the start time is still the real one")
+        XCTAssertEqual(r.listens[0].2, 100, accuracy: 6, "emitted when the 100 s threshold is crossed: 20 s watched + 80 s of the proven silence")
+    }
+
+    func testAPauseDuringTheGapMeansItIsNotCredited() {
+        let i = item(duration: 200)
+        var snaps = steady(from: 0, to: 20, item: i)
+        snaps += steady(from: 120, to: 135, startPos: 50, item: i)     // away 100 s but the position only moved 30 s: it was paused
+        XCTAssertTrue(replay(snaps).listens.isEmpty, "35 s credited at most, under the 100 s threshold")
+    }
+
+    func testAFrozenFirstReadingAfterResumeDoesNotLoseTheCredit() {
+        let i = item(duration: 200)
+        var snaps = steady(from: 0, to: 20, item: i)
+        snaps.append(snap(120, pos: 20, item: i))                      // the player hands back the old position first
+        snaps += steady(from: 120.5, to: 130, startPos: 120.5, item: i)
+        XCTAssertEqual(replay(snaps).listens.count, 1)
+    }
+
     func testNothingPlayingAfterAnItemStopsPausesTheTracker() {
         var n = SystemPlayerNormalizer()
         _ = n.ingest(snap(0, pos: 10))

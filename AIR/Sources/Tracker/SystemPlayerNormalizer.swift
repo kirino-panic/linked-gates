@@ -46,13 +46,17 @@ public struct PlayerSnapshot: Codable, Equatable, Sendable {
 /// - **`rate` and `state` disagree at transitions** (rate 1 while stopped, rate 0 while "playing" during buffering). Audio counts only when the
 ///   state is playing/seeking *and* rate > 0.
 /// - **Nothing is delivered while the app is suspended.** On return, missed notifications arrive in a burst stamped with the return time.
-///   The tracker never credits gaps, so this layer only has to avoid inventing a loop or a start from them.
+///   The tracker never credits gaps, so this layer avoids inventing a loop or a start from them, and credits the silence only when the position
+///   proves the song kept playing (it advanced exactly as far as the clock).
 public struct SystemPlayerNormalizer {
     public var seekTolerance = 2.0
     public var repeatTail = 5.0
     public var repeatHead = 3.0
     /// Beyond this since the last reading, extrapolating a position is meaningless (the app was suspended or the feed stalled).
     public var maxGap = 10.0
+    /// After a silence, playback counts as having continued if the position advanced by the clock's amount within this much.
+    public var continuityTolerance = 2.5
+    private var fillStep = 5.0
 
     private var current: PlayerItemInfo?
     private var anchor = (at: Date.distantPast, pos: 0.0, rate: 0.0)
@@ -118,6 +122,25 @@ public struct SystemPlayerNormalizer {
         let pos = s.position
         let expected = extrapolated(at: t)
         let gap = t.timeIntervalSince(anchor.at)
+
+        if rate > 0, anchor.rate > 0, gap > maxGap {
+            // Back after a silence (the app was suspended) with the same item still playing.
+            // The player may first hand back the position it had before we left; wait for a real reading.
+            if pos == anchor.pos { return events }
+            // The position advanced exactly as far as the clock did: a pause would make it advance less and a seek would make it jump, so
+            // the song played the whole time. Fill the silence with positions (the tracker credits gaps of at most 10 s) so the play is
+            // credited, and its start time stays the real one. Any other change falls through to the seek / wrap handling.
+            if pos >= anchor.pos, abs((pos - anchor.pos) - gap * anchor.rate) <= continuityTolerance {
+                var k = 1.0
+                while k * fillStep < gap - 1 {
+                    events.append(.position(at: anchor.at.addingTimeInterval(k * fillStep), position: anchor.pos + k * fillStep * anchor.rate, rate: anchor.rate))
+                    k += 1
+                }
+                events.append(.position(at: t, position: pos, rate: rate))
+                anchor = (t, pos, rate)
+                return events
+            }
+        }
 
         if (rate > 0) != (anchor.rate > 0) {
             events.append(.rateChanged(at: t, position: pos, rate: rate))
