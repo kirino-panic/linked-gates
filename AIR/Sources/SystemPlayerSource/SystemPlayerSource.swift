@@ -87,7 +87,10 @@ private final class Observer {
         tokens.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample() }
         })
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.sample() } }
+        // `.common` modes: a plain scheduled timer stops while the user scrolls (UITrackingRunLoopMode), and the tracker credits no gap over 10 s.
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.sample() } }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
         sample()
     }
 
