@@ -76,12 +76,14 @@ struct RecentRow: View {
             if status == .failed, let onRetry {
                 Button(Str.commonRetry.text, action: onRetry).buttonStyle(.borderless).font(.caption)
             } else {
-                Text(Format.relative(record.listenedAt)).font(.caption).foregroundStyle(.tertiary)
+                Text(Format.when(record)).font(.caption).foregroundStyle(.tertiary)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 5)
         .contentShape(Rectangle())
+        #if os(macOS)
         .help(record.outcome ?? status.label)
+        #endif
     }
 }
 

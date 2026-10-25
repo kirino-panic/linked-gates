@@ -112,6 +112,16 @@ public enum Str: String, CaseIterable, Sendable {
     case sourceCannotRun = "source.cannotRun"
     case sourceSystemPlayerDenied = "source.systemPlayerDenied"
     case engineCatchUpFailed = "engine.catchUpFailed"
+    // A time that is only an estimate (a reconstructed listen) must never read as exact. %1$@ is the time
+    case listenTimeEstimated = "listen.time.estimated"
+    // iPhone tabs
+    case phoneTabNowPlaying = "phone.tab.nowPlaying"
+    case phoneTabHistory = "phone.tab.history"
+    case phoneTabSettings = "phone.tab.settings"
+    // Catch-up setting (iPhone)
+    case settingsCatchUpTitle = "settings.catchUp.title"
+    case settingsCatchUpDetail = "settings.catchUp.detail"
+    case settingsCatchUpFooter = "settings.catchUp.footer"
     case sourceCouldNotStart = "source.couldNotStart"
     case sourceExited = "source.exited"
 }

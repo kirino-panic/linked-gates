@@ -10,6 +10,17 @@ enum Format {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
+    /// When a listen happened, for lists. An estimated time (a reconstructed listen) never reads as exact.
+    static func when(_ r: ListenRecord, now: Date = Date()) -> String {
+        let t = relative(r.listenedAt, now: now)
+        return r.timing == .estimated ? Str.listenTimeEstimated.with(t) : t
+    }
+
+    static func whenAbsolute(_ r: ListenRecord) -> String {
+        let t = r.listenedAt.formatted(date: .abbreviated, time: .shortened)
+        return r.timing == .estimated ? Str.listenTimeEstimated.with(t) : t
+    }
+
     static func relative(_ date: Date, now: Date = Date()) -> String {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .abbreviated

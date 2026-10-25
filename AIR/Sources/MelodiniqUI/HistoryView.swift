@@ -67,7 +67,7 @@ public struct HistoryView: View {
             }
             TableColumn(Text(verbatim: Str.historyColumnAlbum.text)) { r in Text(r.track.album ?? "").foregroundStyle(.secondary).lineLimit(1) }
             TableColumn(Text(verbatim: Str.historyColumnListened.text)) { r in
-                Text(r.listenedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary).monospacedDigit()
+                Text(Format.whenAbsolute(r)).foregroundStyle(.secondary).monospacedDigit()
             }.width(min: 120, ideal: 140)
             TableColumn(Text(verbatim: Str.historyColumnResult.text)) { r in
                 Text(ListenStatus(r).label).foregroundStyle(ListenStatus(r) == .failed ? .red : .secondary)

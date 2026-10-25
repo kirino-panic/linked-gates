@@ -47,7 +47,11 @@ public struct OnboardingView: View {
             }
             .padding(14)
         }
+        #if os(macOS)
         .frame(width: 520, height: 520)
+        #else
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
     }
 
     private var blurb: String {

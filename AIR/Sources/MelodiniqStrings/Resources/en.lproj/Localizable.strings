@@ -136,3 +136,12 @@
 "source.systemPlayerDenied" = "Melodiniq can’t see what’s playing. Allow access to Media & Apple Music in Settings.";
 "engine.catchUpFailed" = "Couldn’t catch up on plays made while Melodiniq wasn’t watching: %1$@";
 "source.exited" = "The playback helper stopped (status %1$d). Restarting…";
+
+/* ---- Estimated times, iPhone ---- */
+"listen.time.estimated" = "About %1$@";
+"phone.tab.nowPlaying" = "Now Playing";
+"phone.tab.history" = "History";
+"phone.tab.settings" = "Settings";
+"settings.catchUp.title" = "Catch up on missed plays";
+"settings.catchUp.detail" = "When Melodiniq couldn’t watch, add the plays it can work out from your library’s play counts. Their times are estimates, and your server is told so.";
+"settings.catchUp.footer" = "Melodiniq only sees what plays while it’s open. This covers songs in your library; streamed songs that aren’t in it can’t be caught up.";

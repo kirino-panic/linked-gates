@@ -27,21 +27,42 @@ public struct SettingsView: View {
     }
 }
 
+/// What gets scrobbled. Catch-up is shown only where it exists (the iPhone).
+struct ScrobblingSection: View {
+    @Bindable var settings: AppSettings
+    let showsCatchUp: Bool
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $settings.submitUnmatched) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Str.settingsUnmatchedTitle.text)
+                    Text(Str.settingsUnmatchedDetail.text).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if showsCatchUp {
+                Toggle(isOn: $settings.catchUpEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Str.settingsCatchUpTitle.text)
+                        Text(Str.settingsCatchUpDetail.text).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text(Str.settingsSectionScrobbling.text)
+        } footer: {
+            if showsCatchUp { Text(Str.settingsCatchUpFooter.text).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}
+
 struct GeneralSettings: View {
     @Bindable var settings: AppSettings
     let accounts: any AccountsActions
 
     var body: some View {
         Form {
-            Section {
-                Toggle(isOn: $settings.submitUnmatched) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Str.settingsUnmatchedTitle.text)
-                        Text(Str.settingsUnmatchedDetail.text)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } header: { Text(Str.settingsSectionScrobbling.text) }
+            ScrobblingSection(settings: settings, showsCatchUp: false)
 
             Section {
                 Toggle(Str.settingsLoginTitle.text, isOn: Binding(get: { accounts.launchAtLogin }, set: { accounts.launchAtLogin = $0 }))
