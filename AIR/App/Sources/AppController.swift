@@ -16,28 +16,26 @@ private enum MusicAuthorizationStatusDescription {
     static var current: String { NativeAppleMusic.statusDescription }
 }
 
-/// Owns the engine for the lifetime of the app and implements everything the Settings screens ask for.
+/// The Mac shell: everything portable lives in `AppCore` (shared with the iPhone app); this adds what only the Mac has, namely the onboarding
+/// window, launch at login, the menu-bar icon state and the developer probes.
 @MainActor @Observable
 final class AppController: AccountsActions {
-    let settings = AppSettings()
-    /// The app's own Keychain items, named after its bundle ID (the CLI has separate ones), so later builds signed by the same team are trusted.
-    let secrets = Secrets.keychain(prefix: Bundle.main.bundleIdentifier ?? "com.melodiniq")
-    private(set) var model = EngineModel(previewStatus: .starting)
-    private(set) var setup = SetupStatus()
+    @ObservationIgnored private let core: AppCore
+    var settings: AppSettings { core.settings }
+    var model: EngineModel { core.model }
+    var setup: SetupStatus { core.setup }
+    var setupMessage: String? { core.setupMessage }
     private var launchAtLoginState = SMAppService.mainApp.status == .enabled
 
-    @ObservationIgnored private var runTask: Task<Void, Never>?
-    @ObservationIgnored private var restartTask: Task<Void, Never>?
     @ObservationIgnored private var onboardingWindow: NSWindow?
     @ObservationIgnored private let log = Logger(subsystem: "app.melodiniq", category: "app")
-    @ObservationIgnored private let supportDirectory = EnvironmentConfiguration.defaultSupportDirectory()
+    @ObservationIgnored private var supportDirectory: URL { core.supportDirectory }
 
-    // MARK: derived UI state
-
-    var setupMessage: String? {
-        if !setup.signedInToAppleMusic { return Str.appSetupNeedsAppleMusic.text }
-        if !setup.hasServerConfig { return Str.appSetupNeedsServer.text }
-        return nil
+    init() {
+        core = AppCore(makeSource: {
+            guard let dir = Bundle.main.resourceURL?.appendingPathComponent("adapter") else { return nil }
+            return AdapterSource(adapterDirectory: dir, includeArtwork: true)
+        })
     }
 
     var menuBarSymbol: String {
@@ -52,54 +50,8 @@ final class AppController: AccountsActions {
         if CommandLine.arguments.contains("--probe-musickit") { await probeMusicKit() }
         if CommandLine.arguments.contains("--probe-listenbrainz") { await probeListenBrainz() }
         if CommandLine.arguments.contains("--probe-keychain") { await probeKeychain(cleanup: CommandLine.arguments.contains("--cleanup")) }
-        await refreshSetup()
-        watchSettings()
-        await restartEngine()
+        await core.start()
         if !settings.finishedOnboarding { showOnboarding() }
-    }
-
-    func refreshSetup() async { setup = await SettingsConfiguration.setupStatus(settings: settings, secrets: secrets) }
-
-    func restartEngine() async {
-        runTask?.cancel()
-        await model.stop()
-        guard setup.canRun else {
-            model = EngineModel(previewStatus: .starting)
-            return
-        }
-        do {
-            let config = try await SettingsConfiguration.make(settings: settings, secrets: secrets, supportDirectory: supportDirectory)
-            guard let adapterDir = Bundle.main.resourceURL?.appendingPathComponent("adapter") else { return }
-            let engine = MelodiniqEngine(configuration: config, source: AdapterSource(adapterDirectory: adapterDir, includeArtwork: true))
-            let m = EngineModel(engine: engine)
-            model = m
-            runTask = Task { [log] in
-                do { try await m.run() } catch { log.error("engine stopped: \(error.localizedDescription, privacy: .public)") }
-            }
-            log.info("engine started (server configured: \(self.setup.hasServerConfig), submitUnmatched: \(self.settings.submitUnmatched))")
-        } catch {
-            log.error("could not start engine: \(error.localizedDescription, privacy: .public)")
-            model = EngineModel(previewStatus: .unavailable("\(error)"))
-        }
-    }
-
-    /// Settings that change how the engine is built restart it (debounced, so typing a URL doesn't restart per keystroke).
-    private func watchSettings() {
-        withObservationTracking {
-            _ = (settings.submitUnmatched, settings.listenBrainzURL, settings.allowPlainHTTP)
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.scheduleRestart(); self?.watchSettings() }
-        }
-    }
-
-    private func scheduleRestart() {
-        restartTask?.cancel()
-        restartTask = Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard !Task.isCancelled else { return }
-            await refreshSetup()
-            await restartEngine()
-        }
     }
 
     // MARK: windows
@@ -140,7 +92,7 @@ final class AppController: AccountsActions {
             try? report.write(to: supportDirectory.appendingPathComponent("listenbrainz-probe.txt"), atomically: true, encoding: .utf8)
         }
         do {
-            let sub = try makeSubmitter()
+            let sub = try core.makeSubmitter()
             lines.append("server: \(sub.baseURL.host ?? "?")")
             guard case let .valid(name?) = try await sub.validateToken() else { lines.append("validate-token: no user name returned; cannot continue"); return finish() }
             let listens = try await sub.recentListens(user: name, count: 100)
@@ -243,71 +195,7 @@ final class AppController: AccountsActions {
         try? report.write(to: supportDirectory.appendingPathComponent("musickit-probe.txt"), atomically: true, encoding: .utf8)
     }
 
-    /// Ask Apple for access, then prove the whole credential path with a real lookup before calling it connected.
-    func connectAppleMusic() async -> String? {
-        bringToFront()
-        guard await NativeAppleMusic.requestAuthorization() else {
-            await refreshSetup()
-            return Str.appNativeDenied.text
-        }
-        do {
-            let probe = try ISRCResolver(authorizer: NativeAuthorizer(), cachePath: ":memory:",
-                                         storefront: await NativeAppleMusic.storefront() ?? "us", transport: MusicKitTransport())
-            guard try await probe.resolveISRC("1474354201") != nil else { return Str.appNativeTestFailed.with("no ISRC returned") }
-        } catch {
-            log.error("native MusicKit test lookup failed: \(String(reflecting: error), privacy: .public)")
-            return Str.appNativeTestFailed.with("\(error)")
-        }
-        await refreshSetup()
-        scheduleRestart()
-        return nil
-    }
-
-    private func makeSubmitter() throws -> ListenBrainzSubmitter {
-        guard let url = URL(string: settings.listenBrainzURL.trimmingCharacters(in: .whitespaces)), url.host != nil else {
-            throw ListenBrainzSubmitter.ConfigError.badURL(settings.listenBrainzURL)
-        }
-        guard let token = try secrets.listenBrainzToken.load(), !token.isEmpty else { throw MusicUserError.noUserToken }
-        return try ListenBrainzSubmitter(baseURL: url, token: token, allowHTTPHosts: settings.allowPlainHTTP ? Set([url.host].compactMap { $0 }) : [])
-    }
-
-    func saveListenBrainzToken(_ token: String) async -> ServerCheck {
-        do { try secrets.listenBrainzToken.save(token.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        catch { return ServerCheck(Str.appKeychainFailed.with("\(error)"), ok: false) }
-        await refreshSetup()
-        let result = await testServer()
-        scheduleRestart()
-        return result
-    }
-
-    /// Private-network hosts are what macOS's Local Network privacy applies to.
-    private static func isLocalNetwork(_ host: String?) -> Bool {
-        guard let h = host?.lowercased() else { return false }
-        if h.hasSuffix(".local") || !h.contains(".") { return true }
-        let p = h.split(separator: ".").compactMap { Int($0) }
-        guard p.count == 4 else { return false }
-        return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 169 && p[1] == 254)
-    }
-
-    func testServer() async -> ServerCheck {
-        let host = URL(string: settings.listenBrainzURL.trimmingCharacters(in: .whitespaces))?.host
-        do {
-            switch try await makeSubmitter().validateToken() {
-            case let .valid(user): return ServerCheck(user.map { Str.appServerConnectedAs.with($0) } ?? Str.appServerConnected.text, ok: true)
-            case .invalid: return ServerCheck(Str.appServerRejected.text, ok: false)
-            case .unsupported: return ServerCheck(Str.appServerUnsupported.text, ok: true)
-            }
-        } catch ListenBrainzSubmitter.ConfigError.notHTTPS {
-            return ServerCheck(Str.appServerPlainHTTP.text, ok: false)
-        } catch ListenBrainzSubmitter.ConfigError.badURL {
-            return ServerCheck(Str.appServerNeedsURL.text, ok: false)
-        } catch MusicUserError.noUserToken {
-            return ServerCheck(Str.appServerNeedsToken.text, ok: false)
-        } catch {
-            log.error("server test failed: \(String(reflecting: error), privacy: .public)")
-            var message = Str.appServerUnreachable.with(error.localizedDescription)
-            if Self.isLocalNetwork(host) { message += "\n\n" + Str.appServerLocalNetworkHint.text }
-            return ServerCheck(message, ok: false)
-        }
-    }
+    func connectAppleMusic() async -> String? { await core.connectAppleMusic(beforeSheet: { [weak self] in self?.bringToFront() }) }
+    func saveListenBrainzToken(_ token: String) async -> ServerCheck { await core.saveListenBrainzToken(token) }
+    func testServer() async -> ServerCheck { await core.testServer() }
 }

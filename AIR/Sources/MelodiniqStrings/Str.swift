@@ -111,6 +111,7 @@ public enum Str: String, CaseIterable, Sendable {
     case sourceSelfTestFailed = "source.selfTestFailed"
     case sourceCannotRun = "source.cannotRun"
     case sourceSystemPlayerDenied = "source.systemPlayerDenied"
+    case engineCatchUpFailed = "engine.catchUpFailed"
     case sourceCouldNotStart = "source.couldNotStart"
     case sourceExited = "source.exited"
 }

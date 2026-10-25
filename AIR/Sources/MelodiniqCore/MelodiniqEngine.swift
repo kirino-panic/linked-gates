@@ -1,6 +1,7 @@
 import Foundation
 import Tracker
 import Pipeline
+import MelodiniqStrings
 
 /// Playback events in, scrobbles out. Source-agnostic and UI-agnostic: it publishes `EngineEvent`s that a CLI prints
 /// and a SwiftUI model binds to.
@@ -52,6 +53,22 @@ public actor MelodiniqEngine {
     public func counts() async -> QueueCounts {
         guard let c = try? await pipeline?.counts() else { return QueueCounts() }
         return QueueCounts(pending: c.pending, done: c.done, skipped: c.skipped, failed: c.failed)
+    }
+
+    /// Reconstruct plays nobody observed (the app was suspended) from library play-count changes, queue them as flagged estimates and send them.
+    /// Nil when catch-up is off, has no provider, or failed (a failure is published as a warning, never thrown: it must not disturb live scrobbling).
+    @discardableResult
+    public func catchUp() async -> CatchUpReport? {
+        guard let pipeline, let provider = configuration.playCounts, configuration.catchUp.enabled else { return nil }
+        do {
+            let report = try await pipeline.catchUp(provider: provider, config: configuration.catchUp)
+            if report.queued > 0 { await runPass() }
+            publish(.queueCounts(await counts()))
+            return report
+        } catch {
+            publish(.warning(Str.engineCatchUpFailed.with("\(error)")))
+            return nil
+        }
     }
 
     /// Re-queue a failed/skipped listen and try it right away.

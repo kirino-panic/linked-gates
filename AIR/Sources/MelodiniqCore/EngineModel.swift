@@ -41,6 +41,9 @@ public final class EngineModel {
         }
     }
 
+    /// Catch up on plays made while the app was not running or was suspended (no-op unless enabled), then refresh the lists.
+    public func catchUp() async { await engine?.catchUp(); await refresh() }
+
     public func retry(_ id: Int64) async { await engine?.retry(id: id); await refresh() }
     public func stop() async { await engine?.stop() }
 

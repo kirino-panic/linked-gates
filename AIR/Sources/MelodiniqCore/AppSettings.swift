@@ -32,6 +32,8 @@ public final class AppSettings {
     /// Allow plain http to exactly the host in `listenBrainzURL` (e.g. a server on a Tailscale network or the local network).
     public var allowPlainHTTP: Bool { didSet { defaults.set(allowPlainHTTP, forKey: "allowPlainHTTP") } }
     public var finishedOnboarding: Bool { didSet { defaults.set(finishedOnboarding, forKey: "finishedOnboarding") } }
+    /// Reconstruct plays made while the app could not watch (iPhone only; off by default, opt-in: docs/CROSS_DEVICE.md).
+    public var catchUpEnabled: Bool { didSet { defaults.set(catchUpEnabled, forKey: "catchUpEnabled") } }
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -39,6 +41,7 @@ public final class AppSettings {
         listenBrainzURL = defaults.string(forKey: "listenBrainzURL") ?? ""
         allowPlainHTTP = defaults.bool(forKey: "allowPlainHTTP")
         finishedOnboarding = defaults.bool(forKey: "finishedOnboarding")
+        catchUpEnabled = defaults.bool(forKey: "catchUpEnabled")
     }
 
     public var serverHost: String? { URL(string: listenBrainzURL.trimmingCharacters(in: .whitespaces))?.host }
@@ -87,9 +90,10 @@ public enum SettingsConfiguration {
     }
 
     /// Build the engine's dependencies from the user's settings and Keychain.
-    public static func make(settings: AppSettings, secrets: Secrets, supportDirectory: URL, apple: AppleMusicAccess = .musicKit) async throws -> EngineConfiguration {
-        let (urlText, allowHTTP, unmatched) = await MainActor.run {
-            (settings.listenBrainzURL.trimmingCharacters(in: .whitespaces), settings.allowPlainHTTP, settings.submitUnmatched)
+    public static func make(settings: AppSettings, secrets: Secrets, supportDirectory: URL, apple: AppleMusicAccess = .musicKit,
+                            playCounts: PlayCountProviding? = nil) async throws -> EngineConfiguration {
+        let (urlText, allowHTTP, unmatched, catchUp) = await MainActor.run {
+            (settings.listenBrainzURL.trimmingCharacters(in: .whitespaces), settings.allowPlainHTTP, settings.submitUnmatched, settings.catchUpEnabled)
         }
         let storefront = await apple.storefront() ?? "us"
         let isrc = try ISRCResolver(authorizer: apple.authorizer, cachePath: supportDirectory.appendingPathComponent("isrc.sqlite").path,
@@ -110,7 +114,10 @@ public enum SettingsConfiguration {
         } else {
             submitter = NoServerSubmitter()
         }
-        return EngineConfiguration(supportDirectory: supportDirectory, submitUnmatched: unmatched, isrc: isrc, library: library,
-                                   history: history, submitter: submitter)
+        var config = EngineConfiguration(supportDirectory: supportDirectory, submitUnmatched: unmatched, isrc: isrc, library: library,
+                                         history: history, submitter: submitter)
+        config.playCounts = playCounts
+        config.catchUp = CatchUpConfig(enabled: catchUp && playCounts != nil)
+        return config
     }
 }

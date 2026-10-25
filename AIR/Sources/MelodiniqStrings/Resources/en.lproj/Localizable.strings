@@ -134,4 +134,5 @@
 "source.cannotRun" = "Can’t run %1$@";
 "source.couldNotStart" = "Couldn’t start the playback helper: %1$@";
 "source.systemPlayerDenied" = "Melodiniq can’t see what’s playing. Allow access to Media & Apple Music in Settings.";
+"engine.catchUpFailed" = "Couldn’t catch up on plays made while Melodiniq wasn’t watching: %1$@";
 "source.exited" = "The playback helper stopped (status %1$d). Restarting…";
