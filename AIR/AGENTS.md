@@ -19,7 +19,7 @@ real `listened_at`, so outages and slow lookups lose nothing.
 - **Catch-up core** (`Pipeline/CatchUp.swift`): play-count diffs become flagged `reconstructed`/`estimated` listens. **Not wired into the engine or any app, and off by default.**
 - **iOS live source:** `SystemPlayerNormalizer` (in `Tracker`, tested on real device sessions), `SystemPlayerSource` and `MediaLibraryPlayCounts` (iOS only; compiled, **not yet run integrated on a device**; foreground only). `Tools/IOSPlaybackSpike` is the throwaway device logger (`scripts/spike-ios.sh`).
 
-**Still planned:** the iOS app shell, wiring catch-up into an app, CloudKit sync (owner wants it as the way to prevent cross-device collisions), the background keep-alive decision.
+**Still planned:** wiring catch-up on by default (blocked on CloudKit), **CloudKit sync (PINNED, parked: owner wants it as the way to prevent cross-device collisions; read the "PINNED" section of [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) before touching it)**, the background keep-alive decision. **Contemplated, not decided:** a Windows edition ([docs/PORTABILITY.md](docs/PORTABILITY.md) §12). Until decided, keep sync models backend-neutral (no CloudKit types outside a CloudKit store implementation) and avoid new Apple-only imports in `Tracker`, `Pipeline`, `ISRCResolver` and `MusicUser`.
 Read [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) and [docs/PORTABILITY.md](docs/PORTABILITY.md) before changing the queue schema, `ListenRecord`, or `PlaybackEvent`.
 
 Two rules that follow from the evidence (FINDINGS.md):
