@@ -149,6 +149,23 @@ final class SystemPlayerNormalizerTests: XCTestCase {
         XCTAssertTrue(e.contains { if case let .trackUpdated(t) = $0 { return t.durationSeconds == 200 } else { return false } })
     }
 
+    func testEachPlayStartSendsNowPlayingOnceIncludingEveryRepeatLoop() {
+        // "Now playing" is the tracker's `.playingNow`, which the engine sends to the server as playing_now.
+        func nowPlaying(_ snaps: [PlayerSnapshot]) -> Int {
+            var n = SystemPlayerNormalizer(), t = PlaybackTracker(), count = 0
+            for s in snaps { for e in n.ingest(s) { for o in t.handle(e) { if case .playingNow = o { count += 1 } } } }
+            return count
+        }
+        XCTAssertEqual(nowPlaying(steady(from: 0, to: 20)), 1)
+        let i = item(duration: 40)
+        var loops: [PlayerSnapshot] = []
+        for loop in 0..<3 { loops += steady(from: Double(loop) * 40, to: Double(loop) * 40 + 39, item: i) }
+        loops.append(snap(120, pos: 0, item: i))
+        XCTAssertEqual(nowPlaying(loops), 4)
+        // Paused at launch: nothing is playing, so nothing is announced until audio starts.
+        XCTAssertEqual(nowPlaying((0...5).map { snap(Double($0), .paused, pos: 10) } + steady(from: 6, to: 12, startPos: 10)), 1)
+    }
+
     func testRecorderFormatRoundTripsAndSkipsGarbageLines() throws {
         let a = snap(0, pos: 1), b = snap(1, .paused, pos: 2, item: nil)
         var data = try PlayerSnapshotLog.line(a)
