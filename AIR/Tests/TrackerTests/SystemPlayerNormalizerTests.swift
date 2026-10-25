@@ -220,6 +220,28 @@ final class SystemPlayerNormalizerTests: XCTestCase {
         XCTAssertTrue(loops.allSatisfy { $0.0.durationSeconds.map { abs($0 - 51) < 1 } ?? false })
     }
 
+    /// Recorded by the iPhone app itself (`-recordSessions YES`), 2026-10-25: one 196.5 s song, started paused at 12 s, played in the foreground.
+    /// The feed went silent for 28 s at 145 s (the position advanced 27.8 s over 27.9 s of clock). Before the continuity credit that stall
+    /// was dropped, so Now Playing lagged Apple Music by the length of every such stall.
+    func testRealForegroundPlayWithAStallIsCreditedLikeItsPosition() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/ios-foreground-play-with-stall.jsonl")
+        let snaps = PlayerSnapshotLog.read(try Data(contentsOf: url))
+        XCTAssertEqual(snaps.count, 163)
+        let r = replay(snaps)
+        XCTAssertEqual(r.listens.count, 1, "threshold is half of 196.5 s")
+        // The play began when the position was 0: playing rows give `at - position` as the start, and it must match the reported start.
+        let playing = snaps.filter { $0.state == .playing && $0.rate > 0 }
+        let impliedStart = playing[0].at.addingTimeInterval(-playing[0].position)
+        XCTAssertEqual(r.listens[0].1.timeIntervalSince(impliedStart), 0, accuracy: 1.5)
+        XCTAssertEqual(r.listens[0].2, 98.25, accuracy: 6, "emitted at the threshold")
+        // What Now Playing shows is the tracker's credited time. At the end it must equal how far the song really advanced while it played,
+        // stall included; without the continuity credit it fell 28 s short.
+        var n = SystemPlayerNormalizer(), t = PlaybackTracker()
+        for s in snaps { for e in n.ingest(s) { _ = t.handle(e) } }
+        let advanced = snaps.last!.position - playing[0].position
+        XCTAssertEqual(t.currentPlayedSeconds, advanced, accuracy: 3)
+    }
+
     func testRealSuspendedRepeatOneCreditsNothingForTheTimeTheAppWasAsleep() throws {
         // "Song H" (35 s), repeat-one: ~11 s watched, then 233 s suspended (≈6 loops), then ~9 s watched. The count diff, not this
         // feed, recovers the six loops; the feed must not invent any, and must not credit the gap.
