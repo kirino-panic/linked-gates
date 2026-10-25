@@ -82,9 +82,13 @@ final class CatchUpPlannerTests: XCTestCase {
     }
 
     func testIncreaseWithoutARecentPlayIsASyncArtifactAndIgnored() {
-        // Synced counts from another device can rise with a last-played date from before our window.
+        // A count that rose with a last-played date older than anything we were already told about, or older than the lag allowance
+        // before the baseline, did not happen in this window.
+        let older = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
+                                        current: snap(1000, item(count: 9, lastPlayed: at(-1500))), live: [])
+        XCTAssertTrue(older.candidates.isEmpty)
         let plan = CatchUpPlanner.plan(previous: snap(0, item(count: 4, lastPlayed: at(-1000))),
-                                       current: snap(1000, item(count: 9, lastPlayed: at(-500))), live: [])
+                                       current: snap(1000, item(count: 9, lastPlayed: at(-700))), live: [])
         XCTAssertTrue(plan.candidates.isEmpty)
     }
 
@@ -109,8 +113,9 @@ final class CatchUpPlannerTests: XCTestCase {
 
     func testPlaysThatWouldHaveEndedBeforeTheWindowAreTrimmed() {
         // The count claims 10 plays but only about six 35 s plays fit between the snapshots: the rest belong to an earlier window.
+        var cfg = CatchUpConfig(); cfg.maxCountLag = 0
         let plan = CatchUpPlanner.plan(previous: snap(800, item(count: 4, lastPlayed: at(-1000))),
-                                       current: snap(1000, item(count: 14, lastPlayed: at(990))), live: [])
+                                       current: snap(1000, item(count: 14, lastPlayed: at(990))), live: [], config: cfg)
         XCTAssertEqual(plan.candidates.count, 6)
         XCTAssertEqual(plan.candidates.first?.listenedAt, at(780))
     }
@@ -126,6 +131,31 @@ final class CatchUpPlannerTests: XCTestCase {
         for (c, truth) in zip(plan.candidates, actual) {
             XCTAssertEqual(c.listenedAt.timeIntervalSince(t0), truth, accuracy: 1.5)
         }
+    }
+
+    // The fifth spike run (FINDINGS.md): Apple's count for a finished play can show up well after the play (> 62 s observed). A play that
+    // ended before the previous snapshot but was counted after it must still be recovered, not mistaken for a sync from another device.
+    func testACountThatLandsAfterTheNextSnapshotIsStillRecovered() {
+        // Real run, seconds relative to the baseline snapshot: baseline at 0 still said count 1 (last played 3 h before); the play ended
+        // at -9 (163.5 s long); the diff ran 321 s later and saw count 2 with last played -9.
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(duration: 163.5, count: 1, lastPlayed: at(-10_000))),
+                                       current: snap(321, item(duration: 163.5, count: 2, lastPlayed: at(-9))), live: [])
+        XCTAssertEqual(plan.candidates.count, 1)
+        XCTAssertEqual(plan.candidates.first?.listenedAt, Date(timeIntervalSince1970: (t0.timeIntervalSince1970 - 172.5).rounded()))   // whole seconds, as submitted
+    }
+
+    func testALivePlayThatWasCountedLateIsStillSubtracted() {
+        // Played live 940-975, the baseline at 1000 had not seen the count yet, the diff at 1300 does.
+        let plan = CatchUpPlanner.plan(previous: snap(1000, item(count: 4, lastPlayed: at(-5000))),
+                                       current: snap(1300, item(count: 5, lastPlayed: at(975))), live: [live(start: 940)])
+        XCTAssertTrue(plan.candidates.isEmpty)
+    }
+
+    func testAPlayAlreadyCountedInTheBaselineIsNotSubtractedTwice() {
+        // Live play 940-975 was counted before the baseline (its last-played is in it). A different, unobserved play ended at 1200.
+        let plan = CatchUpPlanner.plan(previous: snap(1000, item(count: 5, lastPlayed: at(975))),
+                                       current: snap(1300, item(count: 6, lastPlayed: at(1200))), live: [live(start: 940)])
+        XCTAssertEqual(plan.candidates.count, 1)
     }
 
     func testHugeJumpsAreCappedKeepingTheMostRecentPlays() {

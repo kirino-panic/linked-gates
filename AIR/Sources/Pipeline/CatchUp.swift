@@ -62,7 +62,12 @@ public struct CatchUpConfig: Sendable {
     public var enabled: Bool
     /// A runaway count (a re-import, a sync) must not turn into hundreds of submissions.
     public var maxPerItem: Int
-    public init(enabled: Bool = false, maxPerItem: Int = 25) { self.enabled = enabled; self.maxPerItem = maxPerItem }
+    /// Apple's count for a finished play can appear well after the play (seen: more than 62 s, under 166 s). So a play that ended up to this
+    /// long before the previous snapshot is still a candidate when the count shows up only in the next one.
+    public var maxCountLag: TimeInterval
+    public init(enabled: Bool = false, maxPerItem: Int = 25, maxCountLag: TimeInterval = 600) {
+        self.enabled = enabled; self.maxPerItem = maxPerItem; self.maxCountLag = maxCountLag
+    }
 }
 
 public struct CatchUpCandidate: Equatable, Sendable {
@@ -103,16 +108,18 @@ public enum CatchUpPlanner {
             guard let key = item.key, let old = before[key] else { continue }       // new to the library since the baseline: no way to know its old count
             let delta = item.playCount - old.playCount
             guard delta > 0 else { continue }                                       // unchanged, or reset/removed
-            // A count that rose without a play inside the window is a sync from another device, not something played here.
-            guard let last = item.lastPlayed, last > previous.takenAt else { continue }
+            // Plays this diff can account for ended after the song's previously known last play and no earlier than the lag allowance before
+            // the baseline. A rise whose last-played date is older than that did not happen in this window.
+            let lowerBound = max(old.lastPlayed ?? .distantPast, previous.takenAt.addingTimeInterval(-config.maxCountLag))
+            guard let last = item.lastPlayed, last > lowerBound else { continue }
             guard last <= current.takenAt.addingTimeInterval(60) else { skipped.append(.init(key: key, reason: .futureDate)); continue }
             guard let dur = item.durationSeconds, dur > 0 else { skipped.append(.init(key: key, reason: .noDuration)); continue }
 
             let mine = live.filter { matches($0.track, item) }
-            // Apple counts a play when it completes, so a live play is "used up" in the window it finished in.
+            // Apple counts a play when it completes, so a live play is "used up" by the count that follows its end (however late it appears).
             let explained = mine.filter { f in
                 let done = f.listenedAt.addingTimeInterval(dur)
-                return done > previous.takenAt && done <= current.takenAt
+                return done > lowerBound && done <= current.takenAt
             }.count
             let unexplained = max(0, delta - explained)
             guard unexplained > 0 else { continue }
@@ -123,7 +130,7 @@ public enum CatchUpPlanner {
                 // `lastPlayed` is when the last counted play ENDED; a listen's time is when it STARTED.
                 let start = last.addingTimeInterval(-dur * Double(k + 1)).timeIntervalSince1970.rounded()
                 let startDate = Date(timeIntervalSince1970: start)
-                guard startDate.addingTimeInterval(dur) > previous.takenAt else { break }          // would have ended before this window
+                guard startDate.addingTimeInterval(dur) > lowerBound else { break }                // would have ended before this window
                 if mine.contains(where: { abs($0.listenedAt.timeIntervalSince(startDate)) < dur }) { continue }   // it is a play we saw live
                 var track = TrackInfo(title: item.title, artist: item.artist, album: item.album, durationSeconds: dur,
                                       catalogID: item.catalogID, libraryID: item.libraryID)
