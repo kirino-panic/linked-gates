@@ -79,3 +79,52 @@ targets:
           ID="${EXPANDED_CODE_SIGN_IDENTITY:--}"; [ -n "$ID" ] || ID="-"
           codesign --force --sign "$ID" --options runtime "$DEST/build/MediaRemoteAdapter.framework"
           codesign --force --sign "$ID" --options runtime "$DEST/build/MediaRemoteAdapterTestClient"
+  # The iPhone app. Same App ID as the Mac app (MusicKit is enabled on it, the iOS device spike already ran under it), so the bundle ID
+  # and team come from the same untracked Local.xcconfig. Owner decision pending: separate iOS identifier (PORTABILITY §5.2).
+  MelodiniqPhone:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: iOS/Sources
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Melodiniq
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: "Melodiniq sends your scrobbles to the server you choose, which may be on your local network."
+        NSAppleMusicUsageDescription: "Melodiniq looks up each song you play in Apple Music to find its exact catalog ID, and reads your library’s play counts, so your scrobbles are accurate."
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    configFiles:
+      Debug: Base.xcconfig
+      Release: Base.xcconfig
+    settings:
+      base:
+        PRODUCT_NAME: Melodiniq
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: Melodiniq
+        product: MelodiniqStrings
+      - package: Melodiniq
+        product: MusicKitBridge
+      - package: Melodiniq
+        product: MelodiniqCore
+      - package: Melodiniq
+        product: MelodiniqUI
+      - package: Melodiniq
+        product: SystemPlayerSource
+      - package: Melodiniq
+        product: Tracker
+      - package: Melodiniq
+        product: ISRCResolver
+      - package: Melodiniq
+        product: MusicUser
+      - package: Melodiniq
+        product: Pipeline

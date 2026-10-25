@@ -58,7 +58,7 @@ Two rules that follow from the evidence (FINDINGS.md):
 | `MelodiniqStrings` | `Strings`, `Str`, override-file logic | portable |
 | `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
 | `AdapterSource` | the macOS `PlaybackSource`: runs the helper process, heartbeat, restart | macOS only |
-| `SystemPlayerSource` | the iOS `PlaybackSource`: reads the system Music player into `PlayerSnapshot`s for `SystemPlayerNormalizer` (in `Tracker`); foreground only | iOS only |
+| `SystemPlayerSource` | the iOS `PlaybackSource` + `MediaLibraryPlayCounts`: reads the system Music player into `PlayerSnapshot`s for `SystemPlayerNormalizer` (in `Tracker`); foreground only | iOS only |
 | `MelodiniqUI` | SwiftUI screens (popover, history, settings, onboarding), preview data | portable |
 | executables | `melodiniq-live` (CLI driver), `melodiniq-auth`, `melodiniq-probe`, `resolve-isrc`, `dry-run`, `ui-preview` (screen renders), `spike-logger` (evidence logger) | macOS |
 
@@ -75,6 +75,7 @@ cd App && xcodegen generate && xcodebuild -project Melodiniq.xcodeproj -scheme M
   -derivedDataPath ../build/xcode -allowProvisioningUpdates build
 scripts/probe-musickit.sh                        # signed-build check: MusicKit auth + catalog/library/history + helper
 scripts/release.sh                               # Developer ID export, notarize, staple, DMG
+scripts/ios-app.sh [record|pull]                 # build/install/launch the iPhone app (target MelodiniqPhone) on the connected iPhone
 scripts/spike-ios.sh [pull]                      # build/install the iOS device spike on the connected iPhone; `pull` copies its logs to logs/ios-spike/
 ```
 Full setup (signing values, MusicKit service, notarization profile): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

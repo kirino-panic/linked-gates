@@ -29,6 +29,8 @@ public final class EngineModel {
         do { try await engine.start() }
         catch { sourceStatus = .unavailable(Self.describe(error)); throw error }
         await refresh()
+        await engine.catchUp()      // plays missed while the app was not running (no-op unless catch-up is on)
+        await refresh()
         for await e in engine.events {
             switch e {
             case let .sourceStatus(s): sourceStatus = s
