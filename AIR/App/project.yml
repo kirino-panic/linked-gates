@@ -80,7 +80,7 @@ targets:
           codesign --force --sign "$ID" --options runtime "$DEST/build/MediaRemoteAdapter.framework"
           codesign --force --sign "$ID" --options runtime "$DEST/build/MediaRemoteAdapterTestClient"
   # The iPhone app. Same App ID as the Mac app (MusicKit is enabled on it, the iOS device spike already ran under it), so the bundle ID
-  # and team come from the same untracked Local.xcconfig. Owner decision pending: separate iOS identifier (PORTABILITY §5.2).
+  # and team come from the same untracked Local.xcconfig. Owner decision (2026-10-25): keep one App ID for both apps (CloudKit container and MusicKit already live on it).
   MelodiniqPhone:
     type: application
     platform: iOS
