@@ -70,7 +70,7 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
 ## Settings, secrets, state on disk
 - `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `catchUpEnabled` (off by default), `finishedOnboarding`. `Secrets`: only the server token (Keychain, app-namespaced).
 - `SettingsConfiguration.make` builds an `EngineConfiguration` from settings + Keychain (the CLI builds the same from env via `EnvironmentConfiguration`).
-- `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), `isrc.sqlite`, and an optional `Localizable.strings` override.
+- `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), and `isrc.sqlite`.
 
 ## UI layering
 `MelodiniqUI` views take an `EngineModel` and an `AccountsActions` (implemented by the app, mocked by `MockAccounts`), so they render from sample data

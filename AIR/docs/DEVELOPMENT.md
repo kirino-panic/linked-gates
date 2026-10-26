@@ -36,7 +36,7 @@ sessions; `scripts/ios-app.sh pull` copies them off the device. No simulator run
 |---|---|
 | Run all tests | `swift test` (filters: `--filter TrackerTests`, `--filter testName`) |
 | Check iOS portability of a target | `swift build --target Pipeline --triple arm64-apple-ios18.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"` |
-| See every screen with sample data | `swift run ui-preview ui-snapshots` then open the PNGs (`--strings my.strings` previews wording edits) |
+| See every screen with sample data | `swift run ui-preview ui-snapshots` then open the PNGs |
 | Look at the real History window | `Melodiniq --open-history`, then capture it (see "Verifying UI") |
 | Run the CLI scrobbler | `swift run melodiniq-live [--live] [--submit-unmatched=yes\|no] [--events] [--no-record]` |
 | Replay a recorded session | `swift run dry-run [--events] [--isrc id=ISRC] [--resolve] logs/<file>.jsonl` |
@@ -63,10 +63,8 @@ sessions; `scripts/ios-app.sh pull` copies them off the device. No simulator run
 
 ## Strings (all UI wording)
 `Sources/MelodiniqStrings/Resources/en.lproj/Localizable.strings` is the single source for text; keys are typed in `Str.swift` (`Str.someKey.text`, `.with(args…)`; placeholders are
-positional `%1$@`/`%1$d`). A test requires every key to exist in both places and every template to format safely. To try wording without rebuilding, copy the file to
-`~/Library/Application Support/melodiniq/Localizable.strings` and edit that copy: it overrides per key, re-reads on change, and ignores edits whose placeholders differ
-from the original (a mismatch could crash the formatter) or that don't parse (see `Strings.overrideProblems`). When merging the owner's edits back, **compare against the
-shipped text at the time they copied it**: untouched stale copies of text you've since changed must not overwrite your newer wording.
+positional `%1$@`/`%1$d`). A test requires every key to exist in both places and every template to format safely. To see a wording change, edit the file and
+re-run `ui-preview` (or rebuild the app). There is no runtime override file any more (decision 34).
 
 ## Verifying UI
 1. `swift run ui-preview ui-snapshots` renders screens (light/dark) hosted in an off-screen key window. Good for content, states, spacing inside views, and artwork.

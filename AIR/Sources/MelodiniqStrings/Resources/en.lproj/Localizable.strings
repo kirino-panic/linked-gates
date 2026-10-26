@@ -5,13 +5,8 @@
   - Change anything to the right of the "=". Keep the quotes and the trailing semicolon.
   - Do not change the keys (to the left of the "=").
   - %1$@ and %1$d are placeholders that Melodiniq fills in (a time, a host name, a count...). Keep every placeholder
-    a string already has, exactly once. You may move it within the sentence. A text whose placeholders were changed is ignored.
+    a string already has, exactly once. You may move it within the sentence. `swift test` checks every placeholder still formats.
   - Use \" for a literal double quote and \n for a line break.
-
-  TRY WITHOUT REBUILDING
-  Copy this file to  ~/Library/Application Support/melodiniq/Localizable.strings  and edit that copy. Anything you put there
-  replaces the built-in text the next time a screen redraws (reopen the window or popover). Delete a line to go back to the
-  built-in text for that key. A file that can't be parsed is ignored.
 */
 
 /* ---- Shared words ---- */
@@ -90,14 +85,14 @@
 "accounts.apple.native.connect" = "Connect Apple Music…";
 "accounts.apple.native.reconnect" = "Reconnect…";
 "accounts.apple.footer" = "Used only to enrich metadata, and to recognize songs played from your library. No modifications to your library are made.";
-"accounts.apple.account.label" = "Apple Music account";
-"accounts.server.header" = "ListenBrainz server:";
+"accounts.apple.account.label" = "Account";
+"accounts.server.header" = "ListenBrainz Server";
 "accounts.server.url.label" = "Server URL";
 "accounts.server.url.prompt" = "https://listens.example.com";
 "accounts.server.http.title" = "Allow unencrypted connections (HTTP) to %1$@";
 "accounts.server.http.detail" = "Use this setting to connect to servers without HTTPS configured (e.g. local addresses).";
 "accounts.server.token.label" = "User token";
-"accounts.server.token.saved" = "Saved.";
+"accounts.server.token.saved" = "Saved";
 "accounts.server.token.paste" = "Paste your token";
 "accounts.server.connection.label" = "Connection";
 

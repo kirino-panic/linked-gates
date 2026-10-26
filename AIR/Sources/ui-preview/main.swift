@@ -1,18 +1,12 @@
 // Renders the SwiftUI screens, with sample data, to PNGs (light and dark) so the design can be reviewed without launching the app.
-// Usage: ui-preview [output-directory] [--strings <override.strings>]   (default ./ui-snapshots)
-// --strings renders with a hand-edited override file, to see wording changes without building the app.
+// Usage: ui-preview [output-directory]   (default ./ui-snapshots)
 import AppKit
 import SwiftUI
 import MelodiniqUI
 import MelodiniqCore
 import MelodiniqStrings
 
-var positional: [String] = []
-var stringsFile: String?
-var arguments = CommandLine.arguments.dropFirst().makeIterator()
-while let a = arguments.next() { if a == "--strings" { stringsFile = arguments.next() } else { positional.append(a) } }
-Strings.setOverrideURL(stringsFile.map { URL(fileURLWithPath: $0) })   // nil: snapshots show the shipped text, not whatever is in Application Support
-let outDir = URL(fileURLWithPath: positional.first ?? "ui-snapshots")
+let outDir = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "ui-snapshots")
 try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

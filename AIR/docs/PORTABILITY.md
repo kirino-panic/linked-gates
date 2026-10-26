@@ -55,7 +55,7 @@ public protocol PlaybackSource: Sendable {
 | `MusicUser` | `AppleMusicUserAPI`, `LibraryIndex`, token stores. `KeychainUserTokenStore` is generic-password based: see §7.3. `LocalAuthServer` (`NWListener`) is the CLI's web sign-in and **must not be used on iOS** |
 | `MusicKitBridge` | `MusicKitTransport` and `NativeAppleMusic` over `MusicDataRequest` / `MusicAuthorization`. On iOS prefer the raw `MusicDataRequest` path: typed MusicKit requests threw `DecodingError` once on the device (FINDINGS) |
 | `Pipeline` | SQLite queue, resolver, `ListenBrainzSubmitter`, catch-up. Portable. The queue survives restarts, which matters more on iOS where the process is killed often |
-| `MelodiniqStrings` | Portable. `Strings.defaultOverrideURL` uses `NSHomeDirectory()`: harmless on iOS (the override file simply won't exist); don't rely on hand-edited overrides there |
+| `MelodiniqStrings` | Portable. Reads only the bundled `Localizable.strings` |
 | `MelodiniqCore` | `MelodiniqEngine`, `EngineModel`, `AppCore`, `AppSettings`, `SettingsConfiguration`, `AppleMusicAccess`. **`EnvironmentConfiguration.defaultSupportDirectory()` uses `NSHomeDirectory()`**: an app should always pass its own `supportDirectory` |
 | `MelodiniqUI` | Platform branches: `PlatformImage` (`NSImage`/`UIImage`) in `NowPlayingCard.swift`, a guarded `NSPasteboard`/`UIPasteboard` in `HistoryView.swift`, and `PhoneScreens.swift` for iOS |
 

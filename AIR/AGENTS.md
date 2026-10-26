@@ -38,7 +38,7 @@ Two rules that follow from the evidence (FINDINGS.md):
    once per process (`CachedUserTokenStore`). The app uses its **own** items under its bundle-ID namespace; the CLI uses `com.melodiniq.*`. Reading an item
    another binary created makes macOS demand the login password, and rebuilt/differently-signed builds are "other binaries" (this produced 40 prompts once).
 4. **No user-facing string literals in code.** Text lives in `Sources/MelodiniqStrings/Resources/en.lproj/Localizable.strings` with typed keys in `Str.swift`
-   (a test enforces the two stay in sync). The owner hand-edits wording, including via an override file in Application Support. Tests must never hard-code wording.
+   (a test enforces the two stay in sync). The owner hand-edits wording in that file. Tests must never hard-code wording.
 5. **Window and toolbar visuals must be verified on the REAL window**, not the `ui-preview` harness (it cannot render the macOS 26+ glass toolbar).
    See "Verification" below.
 6. **The tracker is pure.** It takes events with their own timestamps; it never reads the wall clock. Heartbeat ticks come from the source.
@@ -57,7 +57,7 @@ Two rules that follow from the evidence (FINDINGS.md):
 | `MusicUser` | `AppleMusicUserAPI` (`/v1/me/...`, paging, retry), `LibraryIndex`, Keychain token stores, web sign-in server (CLI) | portable |
 | `MusicKitBridge` | `MusicKitTransport` (an `HTTPTransport` over `MusicDataRequest`), `NativeAppleMusic` | Apple platforms |
 | `Pipeline` | persistent queue (SQLite) with listen identity, `ListenResolver`, `MatchCache`, `ScrobblePipeline`, `CatchUp` (play-count diffs → flagged reconstructed listens), `ListenBrainzSubmitter` (also `recentListens` for read-back), providers | portable |
-| `MelodiniqStrings` | `Strings`, `Str`, override-file logic | portable |
+| `MelodiniqStrings` | `Strings`, `Str` | portable |
 | `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppCore` (shared app controller), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
 | `AdapterSource` | the macOS `PlaybackSource`: runs the helper process, heartbeat, restart | macOS only |
 | `SystemPlayerSource` | the iOS `PlaybackSource` + `MediaLibraryPlayCounts`: reads the system Music player into `PlayerSnapshot`s for `SystemPlayerNormalizer` (in `Tracker`); foreground only | iOS only |

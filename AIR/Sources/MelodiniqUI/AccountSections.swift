@@ -2,12 +2,16 @@ import SwiftUI
 import MelodiniqStrings
 import MelodiniqCore
 
+/// Status is carried by the icon's colour; the words stay in a label colour (HIG: labels), as a long green or red line is hard to read.
 struct StatusLabel: View {
     let ok: Bool, yes: String, no: String
     var body: some View {
-        Label(ok ? yes : no, systemImage: ok ? "checkmark.circle.fill" : "circle.dashed")
-            .foregroundStyle(ok ? Color.green : Color.secondary)
-            .labelStyle(.titleAndIcon)
+        Label {
+            Text(ok ? yes : no).foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed").foregroundStyle(ok ? Color.green : Color.secondary)
+        }
+        .labelStyle(.titleAndIcon)
     }
 }
 
@@ -29,8 +33,12 @@ struct AppleMusicSection: View {
                 }
             }
             if let message {
-                Text(message).font(.callout).foregroundStyle(.red).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Label {
+                    Text(message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                }
+                .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
             }
         } header: {
             Text(Str.accountsAppleHeader.text)
@@ -66,8 +74,7 @@ struct ServerSection: View {
                         Text(Str.accountsServerHttpDetail.text)
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                }
-            }
+                }            }
             LabeledContent(Str.accountsServerTokenLabel.text) {
                 HStack {
                     SecureField(Str.accountsServerTokenLabel.text, text: $token, prompt: Text(accounts.setup.hasServerConfig ? Str.accountsServerTokenSaved.text : Str.accountsServerTokenPaste.text)).labelsHidden()
@@ -76,18 +83,21 @@ struct ServerSection: View {
                 }
             }
             LabeledContent(Str.accountsServerConnectionLabel.text) {
-                Button(Str.commonTest.text) { testing = true; Task { testResult = await accounts.testServer(); testing = false } }
-                    .disabled(testing || !accounts.setup.hasServerConfig)
+                HStack {
+                    if testing { ProgressView().controlSize(.small) }
+                    Button(Str.commonTest.text) { testing = true; Task { testResult = await accounts.testServer(); testing = false } }
+                        .disabled(testing || !accounts.setup.hasServerConfig)
+                }
             }
-            // The full message gets its own wrapped, selectable line: a clipped error is useless.
+            // The full message gets its own wrapped, selectable line: a clipped error is useless. Only the icon is coloured.
             if let testResult {
                 Label {
                     Text(testResult.message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(systemName: testResult.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(testResult.ok ? Color.green : Color.red)
                 }
                 .font(.callout)
-                .foregroundStyle(testResult.ok ? Color.green : Color.red)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } header: {

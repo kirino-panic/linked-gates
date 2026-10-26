@@ -104,6 +104,13 @@ final class SecretsTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: defaults).otherScrobblersWaitMinutes, 5)
     }
 
+    func testSettingsPaneIsRememberedAcrossLaunches() async throws {
+        let defaults = UserDefaults(suiteName: "melodiniq.test.\(UUID().uuidString)")!
+        XCTAssertEqual(AppSettings(defaults: defaults).settingsPane, "")
+        AppSettings(defaults: defaults).settingsPane = "accounts"
+        XCTAssertEqual(AppSettings(defaults: defaults).settingsPane, "accounts")
+    }
+
     func testPlainHTTPNeedsTheExplicitAllowance() async throws {
         let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let secrets = Secrets(listenBrainzToken: CountingStore("t"))

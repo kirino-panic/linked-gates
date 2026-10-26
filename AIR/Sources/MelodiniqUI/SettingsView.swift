@@ -2,7 +2,7 @@ import SwiftUI
 import MelodiniqStrings
 import MelodiniqCore
 
-public enum SettingsTab: Hashable, Sendable { case general, accounts }
+public enum SettingsTab: String, Hashable, Sendable { case general, accounts }
 
 public struct SettingsView: View {
     @Bindable var settings: AppSettings
@@ -11,8 +11,10 @@ public struct SettingsView: View {
 
     let previewServerResult: ServerCheck?
 
-    public init(settings: AppSettings, accounts: any AccountsActions, initialTab: SettingsTab = .general, previewServerResult: ServerCheck? = nil) {
-        self.settings = settings; self.accounts = accounts; _tab = State(initialValue: initialTab); self.previewServerResult = previewServerResult
+    /// With no `initialTab`, opens on the pane last shown.
+    public init(settings: AppSettings, accounts: any AccountsActions, initialTab: SettingsTab? = nil, previewServerResult: ServerCheck? = nil) {
+        self.settings = settings; self.accounts = accounts; self.previewServerResult = previewServerResult
+        _tab = State(initialValue: initialTab ?? SettingsTab(rawValue: settings.settingsPane) ?? .general)
     }
 
     public var body: some View {
@@ -23,7 +25,15 @@ public struct SettingsView: View {
                 .tabItem { Label(Str.settingsTabAccounts.text, systemImage: "person.crop.circle") }.tag(SettingsTab.accounts)
         }
         .frame(width: 540)
-        .scenePadding()
+        .onChange(of: tab) { settings.settingsPane = tab.rawValue }
+    }
+}
+
+extension View {
+    /// A grouped form that is as tall as its content. A Form is a scroll view with no height of its own, so the Settings window
+    /// kept one fixed height: the Accounts pane was cut off and General left empty space (seen on the real window, not the harness).
+    func settingsPane() -> some View {
+        formStyle(.grouped).scrollDisabled(true).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -118,10 +128,9 @@ struct GeneralSettings: View {
             ScrobblingSection(settings: settings, showsCatchUp: false)
 
             Section {
-                Toggle(Str.settingsLoginTitle.text, isOn: Binding(get: { accounts.launchAtLogin }, set: { accounts.launchAtLogin = $0 }))
-            } header: { Text(Str.settingsSectionSystem.text) }
+                Toggle(Str.settingsLoginTitle.text, isOn: Binding(get: { accounts.launchAtLogin }, set: { accounts.launchAtLogin = $0 }))            } header: { Text(Str.settingsSectionSystem.text) }
         }
-        .formStyle(.grouped)
+        .settingsPane()
     }
 }
 
@@ -135,6 +144,6 @@ struct AccountsSettings: View {
             AppleMusicSection(accounts: accounts)
             ServerSection(settings: settings, accounts: accounts, initialResult: previewServerResult)
         }
-        .formStyle(.grouped)
+        .settingsPane()
     }
 }

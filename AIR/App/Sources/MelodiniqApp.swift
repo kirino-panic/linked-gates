@@ -31,13 +31,15 @@ struct MelodiniqApp: App {
 private struct MenuBarLabel: View {
     let controller: AppController
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Image(systemName: controller.menuBarSymbol)
             .task {
                 await controller.start()
-                // Developer aid: `Melodiniq --open-history` shows the window at launch (used to screenshot the real thing).
+                // Developer aids: `--open-history` / `--open-settings` show that window at launch (used to screenshot the real thing).
                 if CommandLine.arguments.contains("--open-history") { controller.bringToFront(); openWindow(id: "history") }
+                if CommandLine.arguments.contains("--open-settings") { controller.bringToFront(); openSettings() }
             }
     }
 }

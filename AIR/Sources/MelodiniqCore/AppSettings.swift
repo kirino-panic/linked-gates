@@ -44,6 +44,8 @@ public final class AppSettings {
     /// (owner, 2026-10-26: Multi-Scrobbler forwards almost at once, so 5 minutes by default).
     public var otherScrobblersWaitMinutes: Int { didSet { defaults.set(otherScrobblersWaitMinutes, forKey: "otherScrobblersWaitMinutes") } }
     public static let otherScrobblersWaitChoices = [5, 10, 15, 30, 60]
+    /// The Mac Settings pane last shown, so the window reopens on it (HIG: restore the most recently viewed pane). Empty: the first pane.
+    public var settingsPane: String { didSet { defaults.set(settingsPane, forKey: "settingsPane") } }
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -56,6 +58,7 @@ public final class AppSettings {
         otherScrobblersUser = defaults.string(forKey: "otherScrobblersUser") ?? ""
         let wait = defaults.integer(forKey: "otherScrobblersWaitMinutes")
         otherScrobblersWaitMinutes = Self.otherScrobblersWaitChoices.contains(wait) ? wait : 5
+        settingsPane = defaults.string(forKey: "settingsPane") ?? ""
     }
 
     public var serverHost: String? { URL(string: listenBrainzURL.trimmingCharacters(in: .whitespaces))?.host }
