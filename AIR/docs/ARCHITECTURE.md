@@ -68,7 +68,7 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
   MusicKit App Service on the identifier and the `NSAppleMusicUsageDescription` Info.plist string.
 
 ## Settings, secrets, state on disk
-- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `catchUpEnabled` (off by default), `finishedOnboarding`. `Secrets`: only the server token (Keychain, app-namespaced).
+- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `catchUpEnabled` (off by default), `checkOtherScrobblers`, `otherScrobblersUser`, `otherScrobblersWaitMinutes`, `finishedOnboarding`, `settingsPane` (the Mac Settings pane to reopen on). `Secrets`: only the server token (Keychain, app-namespaced).
 - `SettingsConfiguration.make` builds an `EngineConfiguration` from settings + Keychain (the CLI builds the same from env via `EnvironmentConfiguration`).
 - `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), and `isrc.sqlite`.
 

@@ -79,6 +79,7 @@ cd App && xcodegen generate && xcodebuild -project Melodiniq.xcodeproj -scheme M
 scripts/probe-musickit.sh                        # signed-build check: MusicKit auth + catalog/library/history + helper
 scripts/release.sh                               # Developer ID export, notarize, staple, DMG
 scripts/ios-app.sh [record|pull]                 # build/install/launch the iPhone app (target MelodiniqPhone) on the connected iPhone
+xcodebuild -project App/Melodiniq.xcodeproj -scheme MelodiniqPhone -destination 'generic/platform=iOS Simulator' build   # iPhone app for the Simulator
 scripts/spike-ios.sh [pull]                      # build/install the iOS device spike on the connected iPhone; `pull` copies its logs to logs/ios-spike/
 ```
 Full setup (signing values, MusicKit service, notarization profile): [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
@@ -87,8 +88,13 @@ Full setup (signing values, MusicKit service, notarization profile): [docs/DEVEL
 - `swift test` passes. New behaviour has a test; **regressions get a test written first and watched failing** (the duplicate-submission and Keychain bugs both did).
 - Replayable evidence beats reasoning: real adapter logs live in `Tests/TrackerTests/Fixtures` and drive the tracker tests. Record new scenarios with
   `spike-logger` or `melodiniq-live` (it records `logs/*-live.jsonl`).
-- UI: render with `ui-preview` for content/states, then **capture the real window** for chrome: launch `Melodiniq --open-history` (dev flag), find its
-  CGWindowID (`CGWindowListCopyWindowInfo`), `screencapture -x -o -l <id>`, and read the image. Activate the app first or the glass renders flat/inactive.
+- UI: render with `ui-preview` for content/states, then **capture the real window** for chrome and sizing: launch `Melodiniq --open-history` or
+  `--open-settings` (dev flags), find its CGWindowID (`CGWindowListCopyWindowInfo`), `screencapture -x -o -l <id>`, and read the image. Activate the app
+  first or the glass renders flat/inactive. The harness hid a real bug once: the Settings window kept one fixed height (Accounts cut off).
+- iPhone UI: run it in the **iPhone 17 Pro Max simulator** (iOS 27.0 runtime) launched with `-previewScreens YES` (Debug only; `-previewTab 0|1|2`,
+  `-previewState playing|paused|empty|denied`, `-previewOnboarding 0…3`), and capture with `xcrun simctl io <udid> screenshot`. The simulator has no
+  Apple Music or playback, so anything behavioural still needs the device (`scripts/ios-app.sh`).
+- Design changes follow the Apple HIG (the `hig-*` skills). Contrast: small text needs 4.5:1; tinted text on a pale tint of itself fails.
 - Anything involving MusicKit, Keychain, Local Network, signing or notarization can only be verified in a **signed build on a real machine**; say so
   when you could not.
 - Report faithfully: if a check is unrun or a hypothesis unproven, say that plainly.
@@ -115,6 +121,9 @@ Full setup (signing values, MusicKit service, notarization profile): [docs/DEVEL
 | Same song queued twice looks like one track | New item arrives as a *diff*, not a full payload | Detect boundaries by `contentItemIdentifier`, never by title |
 | Adapter `timestamp` is whole seconds | Truncated by the helper | Anchor positions on receipt time |
 | Release script edit mid-run corrupts it | zsh reads scripts incrementally | Don't edit a running script |
+| A Settings pane is cut off or has empty space | A grouped `Form` is a scroll view with no height of its own, so the window kept one height | `.settingsPane()` (sizes the form to its content); check on the real window |
+| `simctl create` fails "Incompatible device" for an iPhone | The iOS 27.1 runtime (24A94425) only supports "iPhone Duo"; `-downloadPlatform iOS` then fetches 27.0 as well | Use the iOS 27.0 runtime (24A434) for standard iPhones: `xcodebuild -downloadPlatform iOS -buildVersion 24A434` |
+| The menu bar dropdown won't open from a script; test keys land in another app | System Events `click`/`AXPress` on the status item doesn't open a `MenuBarExtra` window, and `keystroke` goes to whatever app is in front | Open it by hand; never send keystrokes without a confirmed target |
 
 ## Things that look reasonable but are wrong here
 - Adding a "search the catalog by title/artist" fallback. (Rule 2.)

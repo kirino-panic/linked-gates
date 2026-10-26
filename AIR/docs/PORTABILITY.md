@@ -68,10 +68,13 @@ public protocol PlaybackSource: Sendable {
 - Build and install on the connected iPhone: `scripts/ios-app.sh` (`record` saves session fixtures, `pull` fetches them).
 
 ## 6. UI on iOS
-- `PhoneRootView` (Now Playing / History / Settings tabs) and a full-screen onboarding cover, in `Sources/MelodiniqUI/PhoneScreens.swift`, built from the shared blocks (`NowPlayingCard`, `ScrobbleProgressBar`, `ArtworkView`, `StatusIcon`, `Badge`, `RecentRow`) and the shared `GeneralSettings`/`AccountsSettings` forms.
-- The Mac views stay Mac-shaped: `MenuBarContent` (fixed 340 pt popover, shortcut glyphs), `HistoryView` (`Table`), `SettingsView` (fixed-size `TabView`), `OnboardingView` (fixed 520×520).
+- `PhoneRootView` (Now Playing / History / Settings tabs) and a full-screen onboarding cover, in `Sources/MelodiniqUI/PhoneScreens.swift`, built from the shared blocks (`NowPlayingCard`, `ScrobbleProgressBar`, `ArtworkView`, `StatusIcon`, `Badge`, `RecentRow`) and the shared form sections (`ScrobblingSection`, `AppleMusicSection`, `ServerSection`). The iPhone gets iOS conventions where they differ
+  (2026-10-26 HIG review): inset-grouped lists with large titles, a failed-count badge on the History tab, full-size row buttons, a labelled URL field
+  with the URL keyboard, a full-width onboarding button, and iPhone wording (`phone.*` strings: no "Music.app", "the Settings tab"). Each difference is
+  behind `#if os(iOS)`, so the Mac is unchanged.
+- The Mac views stay Mac-shaped: `MenuBarContent` (fixed 340 pt popover, shortcut glyphs), `HistoryView` (`Table`), `SettingsView` (`TabView` whose panes size to their content), `OnboardingView` (fixed 520×520).
 - Not built: an iPad layout; provenance/origin in the history detail.
-- `ui-preview` is a **macOS** tool (AppKit hosting). No simulator runtimes are installed on this Mac, so iOS screens are checked on the device. Do not claim an iOS layout works from the macOS harness.
+- `ui-preview` is a **macOS** tool (AppKit hosting). iOS screens are checked in the iPhone 17 Pro Max simulator with `-previewScreens YES` (DEVELOPMENT.md "Verifying UI") and behaviour on the device. Do not claim an iOS layout works from the macOS harness.
 
 ## 7. iOS platform behaviour
 ### 7.1 Observing playback: the evidence (details and links in FINDINGS.md "iOS scrobbling" and the spike runs)

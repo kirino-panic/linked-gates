@@ -29,7 +29,11 @@ The build phase copies `build/adapter` into `Melodiniq.app/Contents/Resources/ad
 
 **The iPhone app** (`MelodiniqPhone`, same App ID and `Local.xcconfig`): connect the iPhone (registered with the team), then `scripts/ios-app.sh`
 (generates the project, builds, installs, launches). `scripts/ios-app.sh record` launches it with `-recordSessions YES`, so it writes `PlayerSnapshot`
-sessions; `scripts/ios-app.sh pull` copies them off the device. No simulator runtimes are installed on this Mac: check iOS UI on the device.
+sessions; `scripts/ios-app.sh pull` copies them off the device.
+
+**The iPhone Simulator** (screens only): this Mac has the iOS 27.0 runtime (build 24A434) and a simulator named "Melodiniq iPhone 17 Pro Max", matching the
+owner's phone. The iOS 27.1 runtime is installed too but only runs "iPhone Duo". Build with `-destination 'generic/platform=iOS Simulator'`, `xcrun simctl install`,
+then `xcrun simctl launch <udid> <bundle id> -previewScreens YES …` (see "Verifying UI"). MusicKit, playback and catch-up still need the device.
 
 ## Day to day
 | Task | How |
@@ -37,7 +41,8 @@ sessions; `scripts/ios-app.sh pull` copies them off the device. No simulator run
 | Run all tests | `swift test` (filters: `--filter TrackerTests`, `--filter testName`) |
 | Check iOS portability of a target | `swift build --target Pipeline --triple arm64-apple-ios18.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)"` |
 | See every screen with sample data | `swift run ui-preview ui-snapshots` then open the PNGs |
-| Look at the real History window | `Melodiniq --open-history`, then capture it (see "Verifying UI") |
+| Look at the real History or Settings window | `Melodiniq --open-history` / `--open-settings`, then capture it (see "Verifying UI") |
+| See the iPhone screens | Simulator + `-previewScreens YES` (see "Verifying UI") |
 | Run the CLI scrobbler | `swift run melodiniq-live [--live] [--submit-unmatched=yes\|no] [--events] [--no-record]` |
 | Replay a recorded session | `swift run dry-run [--events] [--isrc id=ISRC] [--resolve] logs/<file>.jsonl` |
 | Record a scenario to the evidence format | `swift run spike-logger <label>` (writes `logs/<time>-<label>.jsonl`; Enter adds a mark) |
@@ -69,9 +74,14 @@ re-run `ui-preview` (or rebuild the app). There is no runtime override file any 
 ## Verifying UI
 1. `swift run ui-preview ui-snapshots` renders screens (light/dark) hosted in an off-screen key window. Good for content, states, spacing inside views, and artwork.
 2. It **cannot** reproduce window chrome (the macOS 26+ glass toolbar wraps each toolbar item in a capsule). For toolbars/titlebars: build the app, activate it, open the window
-   (`Melodiniq --open-history`), get its window ID (`CGWindowListCopyWindowInfo`, owner "Melodiniq") and run `screencapture -x -o -l <id> out.png`.
-   An inactive window renders flat; run `osascript -e 'tell application "Melodiniq" to activate'` first.
-3. Look at the result. Say what you could not see.
+   (`Melodiniq --open-history` or `--open-settings`), get its window ID (`CGWindowListCopyWindowInfo`, owner "Melodiniq") and run `screencapture -x -o -l <id> out.png`.
+   An inactive window renders flat; run `osascript -e 'tell application "Melodiniq" to activate'` first. Window **sizing** also needs the real window: the harness
+   showed Settings fine while the real window cut Accounts off.
+3. The menu bar dropdown can't be opened from a script (System Events clicks don't open a `MenuBarExtra` window), so its chrome and shortcuts are checked by hand.
+4. iPhone: launch the Debug build in the simulator with `-previewScreens YES` plus `-previewTab 0|1|2` (Now Playing, History, Settings), `-previewState
+   playing|paused|empty|denied` or `-previewOnboarding 0…3`; it shows `PreviewData` with `MockAccounts` instead of the engine. Capture with
+   `xcrun simctl io <udid> screenshot --type=png out.png`. Never judge an iOS layout from `ui-preview`.
+5. Look at the result. Say what you could not see.
 
 ## Signing and release
 - Dev builds: Apple Development certificate (automatic). Release: Developer ID, cloud-signed by `xcodebuild -exportArchive` (no local Developer ID identity is needed; the export
