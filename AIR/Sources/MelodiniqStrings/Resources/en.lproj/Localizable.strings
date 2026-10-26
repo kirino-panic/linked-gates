@@ -25,26 +25,26 @@
 "listen.status.notSubmitted" = "Not submitted";
 "listen.status.held" = "Waiting for you";
 "listen.status.alreadyScrobbled" = "Already scrobbled";
-"listen.action.sendAnyway" = "Send anyway";
+"listen.action.sendAnyway" = "Send Anyway";
 
 /* ---- Now-playing card. %1$@ is a time such as 1:52; %1$d is a number ---- */
 "nowplaying.paused" = "Paused";
 "nowplaying.scrobbled" = "Scrobbled";
 "nowplaying.scrobblesAt" = "Scrobbles at %1$@";
 "nowplaying.empty.title" = "Nothing playing";
-"nowplaying.empty.message" = "Play something in Apple Music and it will appear here.";
+"nowplaying.empty.message" = "Play a song in Apple Music to see it here.";
 "nowplaying.a11y.progress" = "Progress to scrobble";
 "nowplaying.a11y.percent" = "%1$d percent";
 
 /* ---- Menu-bar popover. %1$d is a count ---- */
-"popover.status.waiting" = "Waiting for activity";
+"popover.status.waiting" = "Waiting for music";
 "popover.status.starting" = "Starting…";
 "popover.status.restarting" = "Reconnecting…";
-"popover.status.unavailable" = "Can’t connect to Music.app";
+"popover.status.unavailable" = "Can’t connect to Music";
 "popover.badge.failed" = "%1$d failed";
 "popover.badge.queued" = "%1$d queued";
-"popover.recent.header" = "Recent";
-"popover.recent.empty" = "Your scrobbles will show up here.";
+"popover.recent.header" = "Recent Scrobbles";
+"popover.recent.empty" = "No scrobbles yet.";
 "popover.footer.history" = "Show History";
 "popover.footer.settings" = "Settings…";
 "popover.footer.quit" = "Quit Melodiniq";
@@ -53,7 +53,7 @@
 "history.window.title" = "Melodiniq History";
 "history.filter.label" = "Show";
 "history.filter.all" = "All";
-"history.filter.attention" = "Needs attention";
+"history.filter.attention" = "Needs Attention";
 "history.filter.queued" = "Queued";
 "history.column.track" = "Track";
 "history.column.album" = "Album";
@@ -67,16 +67,16 @@
 "history.empty.none.title" = "No scrobbles yet";
 "history.empty.none.message" = "Songs you play in Apple Music will be listed here.";
 "history.empty.filtered.title" = "Nothing matches";
-"history.empty.filtered.message" = "Try another filter.";
+"history.empty.filtered.message" = "Try a different search or filter.";
 
 /* ---- Settings window ---- */
 "settings.tab.general" = "General";
 "settings.tab.accounts" = "Accounts";
 "settings.section.scrobbling" = "Scrobbling";
 "settings.section.system" = "System";
-"settings.unmatched.title" = "Allow scrobbling of local files";
-"settings.unmatched.detail" = "Local files and songs that can’t be linked to the Apple Music catalog are sent with basic metadata only. Turn off to skip them.";
-"settings.login.title" = "Open Melodiniq at login";
+"settings.unmatched.title" = "Include unmatched songs";
+"settings.unmatched.detail" = "Send local files and songs without a catalog match using basic track details.";
+"settings.login.title" = "Open at login";
 
 /* ---- Accounts (Settings and onboarding). %1$@ is a host name ---- */
 "accounts.apple.header" = "Apple Music";
@@ -84,13 +84,13 @@
 "accounts.apple.native.notConnected" = "Not connected";
 "accounts.apple.native.connect" = "Connect Apple Music…";
 "accounts.apple.native.reconnect" = "Reconnect…";
-"accounts.apple.footer" = "Used only to enrich metadata, and to recognize songs played from your library. No modifications to your library are made.";
+"accounts.apple.footer" = "Identifies songs in your library and finds their catalog IDs and ISRCs. Your library stays unchanged.";
 "accounts.apple.account.label" = "Account";
-"accounts.server.header" = "ListenBrainz Server";
+"accounts.server.header" = "Scrobble Server";
 "accounts.server.url.label" = "Server URL";
 "accounts.server.url.prompt" = "https://listens.example.com";
-"accounts.server.http.title" = "Allow unencrypted connections (HTTP) to %1$@";
-"accounts.server.http.detail" = "Use this setting to connect to servers without HTTPS configured (e.g. local addresses).";
+"accounts.server.http.title" = "Allow HTTP for %1$@";
+"accounts.server.http.detail" = "Your token and listens will be sent without encryption.";
 "accounts.server.token.label" = "User token";
 "accounts.server.token.saved" = "Saved";
 "accounts.server.token.paste" = "Paste your token";
@@ -98,21 +98,21 @@
 
 /* ---- First-run onboarding ---- */
 "onboarding.window.title" = "Welcome to Melodiniq";
-"onboarding.step0.title" = "Scrobble Apple Music, exactly";
-"onboarding.step0.body" = "Melodiniq watches Music and sends every real listen to your server, with the exact catalog ID and ISRC. Pauses, skips and repeats are counted properly.";
+"onboarding.step0.title" = "Scrobble Apple Music";
+"onboarding.step0.body" = "Save your Apple Music listening history to a ListenBrainz-compatible server.";
 "onboarding.step1.title" = "Connect Apple Music";
-"onboarding.step1.body" = "Connect your Apple Music account. This is how Melodiniq finds the exact ISRC for each song, including ones from your library.";
+"onboarding.step1.body" = "Allow access to identify songs and find their catalog IDs and ISRCs.";
 "onboarding.step2.title" = "Connect your server";
-"onboarding.step2.body" = "Enter your ListenBrainz-compatible server and user token. The token is kept in your Keychain. You can leave this for later: scrobbles are saved and sent as soon as a server is added.";
+"onboarding.step2.body" = "Enter a server URL and user token, stored securely in Keychain. You can do this later; scrobbles will wait on this device.";
 "onboarding.step3.title" = "You’re ready";
-"onboarding.step3.body.ready" = "Melodiniq now lives in your menu bar. Play something in Music to see it work.";
-"onboarding.step3.body.needsAppleMusic" = "Connect Apple Music in Settings → Accounts to start. Melodiniq lives in your menu bar.";
+"onboarding.step3.body.ready" = "Play a song in Music. Melodiniq follows along in your menu bar.";
+"onboarding.step3.body.needsAppleMusic" = "Connect Apple Music in Settings → Accounts when you’re ready. You’ll find Melodiniq in the menu bar.";
 "onboarding.button.getStarted" = "Get Started";
-"onboarding.button.start" = "Start Scrobbling";
+"onboarding.button.start" = "Done";
 
 /* ---- Messages shown by the app itself. %1$@ is detail text from the system ---- */
 "app.setup.needsAppleMusic" = "Connect Apple Music in Settings to start.";
-"app.setup.needsServer" = "Add your server in Settings to start sending scrobbles.";
+"app.setup.needsServer" = "Add a server in Settings to send queued scrobbles.";
 "app.native.denied" = "Apple Music access wasn’t granted. You can allow it in System Settings → Privacy & Security → Media & Apple Music.";
 "app.native.testFailed" = "Access was granted, but a test lookup failed: %1$@";
 "app.keychain.failed" = "Couldn’t save to your Keychain (%1$@).";
@@ -120,7 +120,7 @@
 "app.server.connected" = "Connected";
 "app.server.rejected" = "The server rejected that token.";
 "app.server.unsupported" = "Reached the server (it can’t verify tokens).";
-"app.server.plainHTTP" = "This server uses plain http. Turn on the unencrypted-connection option if you trust the network.";
+"app.server.plainHTTP" = "This server uses HTTP. Enable Allow HTTP if you trust the network.";
 "app.server.needsURL" = "Enter the server’s URL first.";
 "app.server.needsToken" = "Save a token first.";
 "app.server.unreachable" = "Couldn’t reach the server: %1$@";
@@ -132,7 +132,7 @@
 "source.cannotRun" = "Can’t run %1$@";
 "source.couldNotStart" = "Couldn’t start the playback helper: %1$@";
 "source.systemPlayerDenied" = "Melodiniq can’t see what’s playing. Allow access to Media & Apple Music in Settings.";
-"engine.catchUpFailed" = "Couldn’t catch up on plays made while Melodiniq wasn’t watching: %1$@";
+"engine.catchUpFailed" = "Couldn’t recover missed plays: %1$@";
 "source.exited" = "The playback helper stopped (status %1$d). Restarting…";
 
 /* ---- Estimated times, iPhone ---- */
@@ -141,22 +141,45 @@
 "phone.tab.history" = "History";
 "phone.tab.settings" = "Settings";
 "phone.status.unavailable" = "Media & Apple Music access is off";
-"phone.setup.needsAppleMusic" = "Connect Apple Music in the Settings tab to start.";
-"phone.setup.needsServer" = "Add your server in the Settings tab to start sending scrobbles.";
+"phone.setup.needsAppleMusic" = "Connect Apple Music in Settings to start.";
+"phone.setup.needsServer" = "Add a server in Settings to send queued scrobbles.";
 "settings.catchUp.title" = "Catch up on missed plays";
-"settings.catchUp.detail" = "When Melodiniq couldn’t watch, add the plays it can work out from your library’s play counts. Their times are estimates, and your server is told so.";
-"settings.catchUp.footer" = "Melodiniq only sees what plays while it’s open. This covers songs in your library; streamed songs that aren’t in it can’t be caught up.";
+"settings.catchUp.detail" = "Recover library plays from play counts. Recovered listens are marked with estimated times.";
+"settings.catchUp.footer" = "Live tracking works while Melodiniq is onscreen. Catch-up covers library songs only. Enable catch-up on just one device to avoid duplicates.";
 
 /* ---- Other scrobblers (iPhone, under catch-up). %1$@ is a ListenBrainz username, %1$d a number of minutes ---- */
-"settings.otherScrobblers.title" = "Improve compatibility with other scrobblers";
-"settings.otherScrobblers.detail" = "Before adding a caught-up play, check your ListenBrainz listens in case another app already scrobbled it. Plays that can’t be checked wait for you.";
+"settings.otherScrobblers.title" = "Check for other scrobbles";
+"settings.otherScrobblers.detail" = "Check ListenBrainz before sending recovered plays. Unchecked plays wait for your review.";
 "settings.otherScrobblers.advanced" = "Advanced";
 "settings.otherScrobblers.username" = "ListenBrainz username";
-"settings.otherScrobblers.usernameDetail" = "Only needed if your server passes scrobbles on to ListenBrainz instead of being ListenBrainz. Leave it empty to use your server’s account.";
+"settings.otherScrobblers.usernameDetail" = "Leave blank to use your server’s account. If it forwards listens to ListenBrainz, enter your ListenBrainz username.";
 "settings.otherScrobblers.wait" = "Wait before checking";
 "settings.otherScrobblers.waitMinutes" = "%1$d min";
-"settings.otherScrobblers.waitDetail" = "How long other scrobblers get to send a play before Melodiniq looks for it. Make it longer if your scrobbles are slow to reach ListenBrainz.";
-"app.otherScrobblers.checking" = "Checking against %1$@.";
-"app.otherScrobblers.noUser" = "Couldn’t tell which ListenBrainz account to check. Enter your username under Advanced.";
+"settings.otherScrobblers.waitDetail" = "Give other apps time to send their scrobbles before checking.";
+"app.otherScrobblers.checking" = "Checking listens for %1$@";
+"app.otherScrobblers.noUser" = "Enter your ListenBrainz username under Advanced to check for other scrobbles.";
 "app.otherScrobblers.unreadable" = "Can’t read the listens of %1$@ from this server. Enter your ListenBrainz username under Advanced.";
 "app.otherScrobblers.needsAccount" = "Add a server, or enter your ListenBrainz username under Advanced.";
+
+/* Platform-specific onboarding and navigation */
+"phone.onboarding.ready" = "You’re all set. Enjoy your music.";
+"phone.onboarding.needsAppleMusic" = "You can finish connecting Apple Music in Settings whenever you’re ready.";
+"phone.history.seeAll" = "See All";
+
+/* iPhone settings hierarchy */
+"phone.settings.configured" = "Configured";
+"phone.settings.notConfigured" = "Not configured";
+"phone.settings.on" = "On";
+"phone.settings.off" = "Off";
+"phone.settings.catchUp" = "Catch-up";
+"phone.settings.duplicateCheck" = "Duplicate Check";
+"phone.apple.description" = "Identify songs in your Apple Music library. Your library stays unchanged.";
+"phone.apple.connect" = "Connect Apple Music";
+"phone.apple.reconnect" = "Reconnect Apple Music";
+"phone.server.tokenStored" = "Token saved";
+"phone.server.replaceToken" = "Paste a replacement token";
+"phone.server.tokenDetail" = "Your token is stored securely in Keychain.";
+"phone.server.saveToken" = "Save Token";
+"phone.server.testConnection" = "Test Connection";
+
+"phone.onboarding.serverBody" = "Add your server and save its user token. You can also do this later in Settings.";

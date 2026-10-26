@@ -48,14 +48,14 @@ struct ScrobblingSection: View {
             Toggle(isOn: $settings.submitUnmatched) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Str.settingsUnmatchedTitle.text)
-                    Text(Str.settingsUnmatchedDetail.text).font(.caption).foregroundStyle(.secondary)
+                    Text(Str.settingsUnmatchedDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                 }
             }
             if showsCatchUp {
                 Toggle(isOn: $settings.catchUpEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Str.settingsCatchUpTitle.text)
-                        Text(Str.settingsCatchUpDetail.text).font(.caption).foregroundStyle(.secondary)
+                        Text(Str.settingsCatchUpDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                     }
                 }
                 // Only catch-up listens are checked, so the option exists only while catch-up is on.
@@ -63,7 +63,7 @@ struct ScrobblingSection: View {
                     Toggle(isOn: $settings.checkOtherScrobblers) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Str.settingsOtherScrobblersTitle.text)
-                            Text(Str.settingsOtherScrobblersDetail.text).font(.caption).foregroundStyle(.secondary)
+                            Text(Str.settingsOtherScrobblersDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                         }
                     }
                     if settings.checkOtherScrobblers {
@@ -75,12 +75,12 @@ struct ScrobblingSection: View {
                                     #if os(iOS)
                                     .textInputAutocapitalization(.never)
                                     #endif
-                                Text(Str.settingsOtherScrobblersUsernameDetail.text).font(.caption).foregroundStyle(.secondary)
+                                Text(Str.settingsOtherScrobblersUsernameDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                                 Picker(Str.settingsOtherScrobblersWait.text, selection: $settings.otherScrobblersWaitMinutes) {
                                     ForEach(AppSettings.otherScrobblersWaitChoices, id: \.self) { Text(Str.settingsOtherScrobblersWaitMinutes.with($0)).tag($0) }
                                 }
                                 .padding(.top, 6)
-                                Text(Str.settingsOtherScrobblersWaitDetail.text).font(.caption).foregroundStyle(.secondary)
+                                Text(Str.settingsOtherScrobblersWaitDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                             }
                         }
                     }
@@ -89,7 +89,7 @@ struct ScrobblingSection: View {
         } header: {
             Text(Str.settingsSectionScrobbling.text)
         } footer: {
-            if showsCatchUp { Text(Str.settingsCatchUpFooter.text).font(.caption).foregroundStyle(.secondary) }
+            if showsCatchUp { Text(Str.settingsCatchUpFooter.text).font(.caption).foregroundStyle(UIStyle.secondaryText) }
         }
     }
 }
@@ -98,13 +98,14 @@ struct ScrobblingSection: View {
 struct OtherScrobblersStatus: View {
     let settings: AppSettings
     let accounts: any AccountsActions
+    var font: Font = .caption
     @State private var result: ServerCheck?
 
     var body: some View {
         HStack(spacing: 6) {
             if let result {
                 Image(systemName: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(result.ok ? .green : .orange)
-                Text(result.message).font(.caption).foregroundStyle(.secondary)
+                Text(result.message).font(font).foregroundStyle(UIStyle.secondaryText)
             } else {
                 ProgressView().controlSize(.small)
             }

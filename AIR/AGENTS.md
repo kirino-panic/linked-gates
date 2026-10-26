@@ -1,10 +1,11 @@
 # Melodiniq: guide for AI agents (and humans in a hurry)
 
 Melodiniq scrobbles **Apple Music playback on macOS** to a **ListenBrainz-compatible server**, with an **exact catalog ID and ISRC** on every
-scrobble. It is a menu-bar app (SwiftUI, macOS 15+) plus a portable Swift package that is meant to carry an iOS app later.
+scrobble. It has a menu-bar app (SwiftUI, macOS 15+) and an iPhone app (iOS 18+) built on the same portable Swift package.
 
 - Human overview: [README.md](README.md) · Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Workflow: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - iOS / cross-platform work: [docs/PORTABILITY.md](docs/PORTABILITY.md) · Multi-device plan (listen identity, catch-up, iCloud sync on hold): [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)
+- UI conventions and verification evidence: [docs/UI_REVIEW.md](docs/UI_REVIEW.md)
 - Why things are the way they are: [docs/DECISIONS.md](docs/DECISIONS.md) · Raw evidence and experiment log: [FINDINGS.md](FINDINGS.md)
 
 ## The one-paragraph model
@@ -61,7 +62,7 @@ Two rules that follow from the evidence (FINDINGS.md):
 | `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppCore` (shared app controller), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
 | `AdapterSource` | the macOS `PlaybackSource`: runs the helper process, heartbeat, restart | macOS only |
 | `SystemPlayerSource` | the iOS `PlaybackSource` + `MediaLibraryPlayCounts`: reads the system Music player into `PlayerSnapshot`s for `SystemPlayerNormalizer` (in `Tracker`); foreground only | iOS only |
-| `MelodiniqUI` | SwiftUI screens (Mac popover, history, settings, onboarding; iPhone tabs in `PhoneScreens.swift`), preview data | portable |
+| `MelodiniqUI` | SwiftUI screens (Mac popover, history, settings, onboarding; iPhone tabs in `PhoneScreens.swift`, settings in `PhoneSettings.swift`), preview data | portable |
 | executables | `melodiniq-live` (CLI driver), `melodiniq-auth`, `melodiniq-probe`, `resolve-isrc`, `dry-run`, `ui-preview` (screen renders), `spike-logger` (evidence logger) | macOS |
 
 The Xcode project lives in `App/` (generated from `App/project.yml` with XcodeGen; the `.xcodeproj` is not committed) with two thin shells: `Melodiniq` (macOS, `App/Sources`,
@@ -92,12 +93,23 @@ Full setup (signing values, MusicKit service, notarization profile): [docs/DEVEL
   `--open-settings` (dev flags), find its CGWindowID (`CGWindowListCopyWindowInfo`), `screencapture -x -o -l <id>`, and read the image. Activate the app
   first or the glass renders flat/inactive. The harness hid a real bug once: the Settings window kept one fixed height (Accounts cut off).
 - iPhone UI: run it in the **iPhone 17 Pro Max simulator** (iOS 27.0 runtime) launched with `-previewScreens YES` (Debug only; `-previewTab 0|1|2`,
-  `-previewState playing|paused|empty|denied`, `-previewOnboarding 0…3`), and capture with `xcrun simctl io <udid> screenshot`. The simulator has no
+  `-previewState playing|paused|empty|denied`, `-previewOnboarding 0…3`, `-previewSettingsPage apple|server|catchup`), and capture with `xcrun simctl io <udid> screenshot`. The simulator has no
   Apple Music or playback, so anything behavioural still needs the device (`scripts/ios-app.sh`).
 - Design changes follow the Apple HIG (the `hig-*` skills). Contrast: small text needs 4.5:1; tinted text on a pale tint of itself fails.
 - Anything involving MusicKit, Keychain, Local Network, signing or notarization can only be verified in a **signed build on a real machine**; say so
   when you could not.
 - Report faithfully: if a check is unrun or a hypothesis unproven, say that plainly.
+
+## UI conventions for future agents
+The owner reviewed both apps and requested these conventions; preserve them when extending the UI. See [docs/UI_REVIEW.md](docs/UI_REVIEW.md) for rationale and recorded verification limits.
+
+- **Share behavior, adapt presentation.** Keep the Mac popover compact and its Settings panes native. iPhone Settings lives in `PhoneSettings.swift`: a short overview links to Apple Music, Scrobble Server, and Catch-up; Advanced is inside Catch-up. Do not flatten these into a long form or put unrelated account descriptions between sections.
+- **Keep onboarding balanced.** On iPhone, center each step's message, setup card, and navigation as one group. Let the whole group scroll when text or the keyboard consumes space. Do not pin the message at the top and the button far away at the bottom.
+- **Finish with a brief confirmation.** The owner explicitly asked to remove the foreground-tracking explanation from the final onboarding screen. Keep the real foreground/library/estimated-time limitations on the Catch-up settings page; do not imply background live tracking exists.
+- **Use a clear hierarchy.** iPhone setting labels use `.body`; descriptions/status summaries use `.subheadline` and `UIStyle.secondaryText` via `PhoneSettingsNote`. Keep descriptions inside their relevant group. Name account actions explicitly (the localized Save Token and Test Connection keys), separate stored-token status from the editable field, and disable async actions while busy.
+- **Keep large text functional.** Use semantic font sizes, wrapping and stacked layouts on iPhone, scaled status-icon widths, and at least 44-point touch targets. Keep progress animation conditional on Reduce Motion. Avoid compounding `.secondary` styles inside form footers; verify actual light/dark contrast.
+- **Reuse the real components in previews.** `PhoneSettingsPreview` is Debug-only and uses mock accounts. Its direct-entry screenshots don't verify navigation back to the overview, keyboard behavior, real credential flows, or playback. Inspect screenshots after launch has finished; a successful screenshot command can still capture a blank launch screen.
+- **Preserve the owner's state.** Use preview flags instead of resetting onboarding, credentials, or app defaults to see first-run screens. A device update uses `scripts/ios-app.sh`; report build, install, launch, and behavior verification separately. Never call installation alone a playback test.
 
 ## Conventions
 - Swift tools 5.9, language mode 5, macOS 15 / iOS 18 floor. Portable targets must keep cross-compiling for iOS:

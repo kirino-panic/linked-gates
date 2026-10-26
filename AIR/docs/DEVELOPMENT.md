@@ -79,9 +79,32 @@ re-run `ui-preview` (or rebuild the app). There is no runtime override file any 
    showed Settings fine while the real window cut Accounts off.
 3. The menu bar dropdown can't be opened from a script (System Events clicks don't open a `MenuBarExtra` window), so its chrome and shortcuts are checked by hand.
 4. iPhone: launch the Debug build in the simulator with `-previewScreens YES` plus `-previewTab 0|1|2` (Now Playing, History, Settings), `-previewState
-   playing|paused|empty|denied` or `-previewOnboarding 0…3`; it shows `PreviewData` with `MockAccounts` instead of the engine. Capture with
+   playing|paused|empty|denied` or `-previewOnboarding 0…3`, or `-previewSettingsPage apple|server|catchup`; it shows `PreviewData` with `MockAccounts` instead of the engine. Capture with
    `xcrun simctl io <udid> screenshot --type=png out.png`. Never judge an iOS layout from `ui-preview`.
-5. Look at the result. Say what you could not see.
+5. Look at the result. A screenshot taken immediately after launch may be blank; wait for the screen to render and capture again. Say what you could not see.
+
+For UI layout changes, read the conventions in [AGENTS.md](../AGENTS.md#ui-conventions-for-future-agents) and the [UI review](UI_REVIEW.md). Check normal and accessibility text sizes, light/dark appearance, and the relevant empty/error/connected states. Settings detail previews show the real components in isolation; also check navigation from the overview when changing routes.
+
+```bash
+# Use the already-booted iPhone 17 Pro Max simulator; inspect `xcrun simctl list devices booted` first.
+xcodebuild -project App/Melodiniq.xcodeproj -scheme MelodiniqPhone \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/xcode-sim build
+xcrun simctl install booted build/xcode-sim/Build/Products/Debug-iphonesimulator/Melodiniq.app
+# Read the bundle ID from the built app. Stop its previous preview process before switching flags.
+bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' build/xcode-sim/Build/Products/Debug-iphonesimulator/Melodiniq.app/Info.plist)
+xcrun simctl launch booted "$bundle_id" -previewScreens YES -previewTab 2
+xcrun simctl terminate booted "$bundle_id"
+xcrun simctl launch booted "$bundle_id" -previewScreens YES -previewSettingsPage server
+mkdir -p ui-snapshots
+xcrun simctl io booted screenshot ui-snapshots/phone-server.png
+# Record the simulator's current values, test alternatives, then restore the original values.
+xcrun simctl ui booted appearance
+xcrun simctl ui booted content_size
+xcrun simctl ui booted appearance dark
+xcrun simctl ui booted content_size accessibility-extra-extra-extra-large
+```
+
+Do not reset the real app's onboarding or account settings for screenshots. `-previewScreens YES` bypasses the real engine and uses mock accounts. Screenshot files belong in ignored `ui-snapshots/`; real-window captures may contain personal listening data. For an authorized iPhone update, use `scripts/ios-app.sh` and verify both installation and launch messages. This preserves the app's data; it does not verify live playback or permissions.
 
 ## Signing and release
 - Dev builds: Apple Development certificate (automatic). Release: Developer ID, cloud-signed by `xcodebuild -exportArchive` (no local Developer ID identity is needed; the export

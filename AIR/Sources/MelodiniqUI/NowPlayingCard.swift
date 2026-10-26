@@ -58,6 +58,7 @@ struct ArtworkPlaceholder: View {
 
 /// A slim capsule progress bar. Drawn by hand so its colours are exact in every context (AppKit's ProgressView drops its tint when inactive).
 struct ScrobbleProgressBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let fraction: Double
     let reached: Bool
 
@@ -70,7 +71,7 @@ struct ScrobbleProgressBar: View {
             }
         }
         .frame(height: 6)
-        .animation(.easeOut(duration: 0.3), value: fraction)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: fraction)
         .accessibilityElement()
         .accessibilityLabel(Str.nowplayingA11yProgress.text)
         .accessibilityValue(reached ? Str.nowplayingScrobbled.text : Str.nowplayingA11yPercent.with(Int(fraction * 100)))
@@ -79,6 +80,15 @@ struct ScrobbleProgressBar: View {
 
 struct NowPlayingCard: View {
     let now: NowPlaying
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var layout: AnyLayout {
+        #if os(iOS)
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        #else
+        AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        #endif
+    }
 
     private var reached: Bool { now.thresholdSeconds.map { now.playedSeconds >= $0 } ?? false }
     private var fraction: Double {
@@ -88,34 +98,60 @@ struct NowPlayingCard: View {
     private var subtitle: String { [now.track.artist, now.track.album].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ") }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        layout {
             ArtworkView(data: now.track.artworkData)
                 .opacity(now.isPlaying ? 1 : 0.55)
             VStack(alignment: .leading, spacing: 5) {
-                Text(now.track.title).font(.headline).lineLimit(1)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(now.track.title).font(.headline).trackLineLimit()
+                Text(subtitle).font(.subheadline).foregroundStyle(UIStyle.secondaryText).trackLineLimit()
 
                 ScrobbleProgressBar(fraction: fraction, reached: reached)
                     .padding(.top, 4)
-                HStack {
-                    Text(Format.clock(now.playedSeconds)).monospacedDigit()
-                    Spacer()
-                    if reached {
-                        Label(Str.nowplayingScrobbled.text, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    } else if let t = now.thresholdSeconds {
-                        Text(Str.nowplayingScrobblesAt.with(Format.clock(t)))
-                    }
+                ViewThatFits(in: .horizontal) {
+                    progressSummary(horizontal: true)
+                    progressSummary(horizontal: false)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(UIStyle.secondaryText)
 
                 if !now.isPlaying {
-                    Label(Str.nowplayingPaused.text, systemImage: "pause.fill").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                    Label(Str.nowplayingPaused.text, systemImage: "pause.fill").font(.caption).foregroundStyle(UIStyle.secondaryText)
                         .padding(.top, 1)
                 }
             }
         }
+        #if os(iOS)
+        .padding(16)
+        #else
         .padding(14)
+        #endif
         .accessibilityElement(children: .combine)
+    }
+
+    private func progressSummary(horizontal: Bool) -> some View {
+        let layout = horizontal ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+        return layout {
+            Text(Format.clock(now.playedSeconds)).monospacedDigit()
+            if horizontal { Spacer() }
+            if reached {
+                Label { Text(Str.nowplayingScrobbled.text) } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+            } else if let t = now.thresholdSeconds {
+                Text(Str.nowplayingScrobblesAt.with(Format.clock(t)))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension View {
+    /// Phone titles can wrap; the menu-bar popover stays compact.
+    func trackLineLimit() -> some View {
+        #if os(iOS)
+        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        #else
+        lineLimit(1)
+        #endif
     }
 }
 
@@ -126,10 +162,14 @@ struct EmptyNowPlaying: View {
             ArtworkPlaceholder().opacity(0.4)
             VStack(alignment: .leading, spacing: 3) {
                 Text(Str.nowplayingEmptyTitle.text).font(.headline)
-                Text(message).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(message).font(.subheadline).foregroundStyle(UIStyle.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
+        #if os(iOS)
+        .padding(16)
+        #else
         .padding(14)
+        #endif
     }
 }

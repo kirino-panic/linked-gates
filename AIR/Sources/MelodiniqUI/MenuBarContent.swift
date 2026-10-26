@@ -41,24 +41,34 @@ struct SourceStatusHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                if !statusIsQuiet {
-                    Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
-                    Text(text).font(.subheadline.weight(.semibold))
-                }
-                // On the iPhone the row is its own card, so badges alone start at the leading edge instead of floating right.
-                #if os(iOS)
-                if !statusIsQuiet { Spacer() }
-                #else
-                Spacer()
-                #endif
-                if counts.failed > 0 { Badge(text: Str.popoverBadgeFailed.with(counts.failed), tint: .red) }
-                if counts.pending > 0 { Badge(text: Str.popoverBadgeQueued.with(counts.pending), tint: .orange) }
+            ViewThatFits(in: .horizontal) {
+                statusRow(horizontal: true)
+                statusRow(horizontal: false)
             }
-            if !statusIsQuiet, let detail { Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if !statusIsQuiet, let detail { Text(detail).font(.caption).foregroundStyle(UIStyle.secondaryText).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
+    private func statusRow(horizontal: Bool) -> some View {
+        let layout = horizontal ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        return layout {
+            if !statusIsQuiet {
+                HStack(spacing: 8) {
+                    Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
+                    Text(text).font(.subheadline.weight(.semibold))
+                }
+            }
+            // Badges alone start at the leading edge on iPhone; the Mac popover aligns them right.
+            #if os(iOS)
+            if horizontal && !statusIsQuiet { Spacer() }
+            #else
+            if horizontal { Spacer() }
+            #endif
+            if counts.failed > 0 { Badge(text: Str.popoverBadgeFailed.with(counts.failed), tint: .red) }
+            if counts.pending > 0 { Badge(text: Str.popoverBadgeQueued.with(counts.pending), tint: .orange) }
+        }
+    }
+
 }
 
 /// A count with a coloured dot. The words stay in the primary label colour: orange or red text on a pale tint of itself was
@@ -78,23 +88,39 @@ struct Badge: View {
 struct RecentRow: View {
     let record: ListenRecord
     var onRetry: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var layout: AnyLayout {
+        #if os(iOS)
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        #else
+        AnyLayout(HStackLayout(spacing: 10))
+        #endif
+    }
 
     var body: some View {
         let status = ListenStatus(record)
-        HStack(spacing: 10) {
-            StatusIcon(status: status)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(record.track.title).font(.callout).lineLimit(1)
-                Text(record.track.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        layout {
+            HStack(alignment: .top, spacing: 10) {
+                StatusIcon(status: status)
+                VStack(alignment: .leading, spacing: 2) {
+                    #if os(iOS)
+                    Text(record.track.title).font(.body).trackLineLimit()
+                    Text(record.track.artist ?? "").font(.subheadline).foregroundStyle(UIStyle.secondaryText).trackLineLimit()
+                    #else
+                    Text(record.track.title).font(.callout).lineLimit(1)
+                    Text(record.track.artist ?? "").font(.caption).foregroundStyle(UIStyle.secondaryText).lineLimit(1)
+                    #endif
+                }
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             // Bordered, so the action doesn't read as one more timestamp; secondary text, as tertiary was under 2:1 in light mode.
             if status == .failed, let onRetry {
-                Button(Str.commonRetry.text, action: onRetry).buttonStyle(.bordered).rowActionSize()
+                Button(action: onRetry) { Text(Str.commonRetry.text).rowActionSize() }.buttonStyle(.bordered)
             } else if status == .held, let onRetry {
-                Button(Str.listenActionSendAnyway.text, action: onRetry).buttonStyle(.bordered).rowActionSize()
+                Button(action: onRetry) { Text(Str.listenActionSendAnyway.text).rowActionSize() }.buttonStyle(.bordered)
             } else {
-                Text(Format.when(record)).font(.caption).foregroundStyle(.secondary)
+                Text(Format.when(record)).font(.caption).foregroundStyle(UIStyle.secondaryText)
             }
         }
         #if os(iOS)
@@ -113,9 +139,9 @@ extension View {
     /// Small next to a pointer, full size under a finger (the small one is well under the 44 pt touch target).
     func rowActionSize() -> some View {
         #if os(iOS)
-        controlSize(.regular)
+        frame(minWidth: 44, minHeight: 44)
         #else
-        controlSize(.small)
+        font(.caption)
         #endif
     }
 }
@@ -172,11 +198,11 @@ public struct MenuBarContent: View {
             }
             Divider()
             if model.recent.isEmpty {
-                Text(Str.popoverRecentEmpty.text).font(.caption).foregroundStyle(.secondary)
+                Text(Str.popoverRecentEmpty.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             } else {
                 VStack(spacing: 0) {
-                    Text(Str.popoverRecentHeader.text).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(Str.popoverRecentHeader.text).font(.caption.weight(.semibold)).foregroundStyle(UIStyle.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
                     ForEach(model.recent.prefix(5)) { r in
                         RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } })

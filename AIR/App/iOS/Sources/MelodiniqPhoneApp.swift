@@ -44,15 +44,17 @@ private struct PhoneRoot: View {
 /// Developer aid: `-previewScreens YES` shows sample data with mock accounts instead of the real engine, so every screen can be
 /// screenshot in the Simulator, which has no Apple Music account and no playback. `-previewTab 0|1|2` picks the tab,
 /// `-previewOnboarding 0…3` shows that onboarding step, `-previewState playing|paused|empty|denied` the Now Playing state.
+/// `-previewSettingsPage apple|server|catchup` opens a settings detail page with mock accounts.
 private struct PreviewLaunch {
-    let tab: Int, onboardingStep: Int?, state: String
+    let tab: Int, onboardingStep: Int?, state: String, settingsPage: String?
 
     static var current: PreviewLaunch? {
         let d = UserDefaults.standard
         guard d.bool(forKey: "previewScreens") else { return nil }
         return PreviewLaunch(tab: d.integer(forKey: "previewTab"),
                              onboardingStep: d.object(forKey: "previewOnboarding") == nil ? nil : d.integer(forKey: "previewOnboarding"),
-                             state: d.string(forKey: "previewState") ?? "playing")
+                             state: d.string(forKey: "previewState") ?? "playing",
+                             settingsPage: d.string(forKey: "previewSettingsPage"))
     }
 }
 
@@ -77,6 +79,8 @@ private struct PreviewRoot: View {
     var body: some View {
         if let step = launch.onboardingStep {
             OnboardingView(settings: settings, accounts: accounts, initialStep: step, onFinish: {})
+        } else if let page = launch.settingsPage {
+            PhoneSettingsPreview(settings: settings, accounts: accounts, page: page)
         } else {
             PhoneRootView(model: model, settings: settings, accounts: accounts,
                           setupMessage: launch.state == "empty" ? Str.phoneSetupNeedsAppleMusic.text : nil, initialTab: launch.tab)

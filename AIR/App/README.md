@@ -12,3 +12,5 @@ The Xcode project is generated from `project.yml` with [XcodeGen](https://github
 | `Melodiniq.entitlements` | Empty: MusicKit needs no entitlement. iCloud/CloudKit entitlements are added only if sync is built (on hold, decision 33; docs/CROSS_DEVICE.md §8) |
 
 Setup, building, signing, releasing and verifying UI: [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
+
+UI layout and copy conventions: [AGENTS.md](../AGENTS.md#ui-conventions-for-future-agents). iPhone settings and onboarding use platform-specific presentation in `Sources/MelodiniqUI/PhoneSettings.swift` and `OnboardingView.swift`; keep account and playback logic behind `AppCore` / `AccountsActions`.

@@ -2,6 +2,7 @@ import SwiftUI
 import MelodiniqCore
 import Pipeline
 import Tracker
+import MelodiniqStrings
 
 /// Sample data for SwiftUI previews and the screenshot harness.
 public enum PreviewData {
@@ -42,7 +43,7 @@ public final class MockAccounts: AccountsActions {
     public var launchAtLogin = true
     public init(setup: SetupStatus = SetupStatus(signedInToAppleMusic: true, hasServerConfig: true)) { self.setup = setup }
     public func connectAppleMusic() async -> String? { setup.signedInToAppleMusic = true; return nil }
-    public func saveListenBrainzToken(_ token: String) async -> ServerCheck { setup.hasServerConfig = true; return ServerCheck("Connected as alice", ok: true) }
-    public func testServer() async -> ServerCheck { ServerCheck("Connected as alice", ok: true) }
-    public func testOtherScrobblers() async -> ServerCheck { ServerCheck("Checking against alice", ok: true) }
+    public func saveListenBrainzToken(_ token: String) async -> ServerCheck { setup.hasServerConfig = true; return ServerCheck(Str.appServerConnectedAs.with("alice"), ok: true) }
+    public func testServer() async -> ServerCheck { ServerCheck(Str.appServerConnectedAs.with("alice"), ok: true) }
+    public func testOtherScrobblers() async -> ServerCheck { ServerCheck(Str.appOtherScrobblersChecking.with("alice"), ok: true) }
 }

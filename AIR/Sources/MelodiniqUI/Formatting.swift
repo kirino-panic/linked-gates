@@ -4,6 +4,13 @@ import MelodiniqCore
 import Pipeline
 import Tracker
 
+/// An explicit semantic color avoids applying a second level of dimming inside Form footers.
+/// Primary at 75% remains readable on both light and dark system surfaces.
+enum UIStyle {
+    static let secondaryText = Color.primary.opacity(0.75)
+}
+
+
 enum Format {
     static func clock(_ seconds: Double) -> String {
         let s = max(0, Int(seconds.rounded()))
@@ -86,11 +93,17 @@ enum ListenStatus {
 
 struct StatusIcon: View {
     let status: ListenStatus
+    @ScaledMetric(relativeTo: .body) private var iconWidth = 18.0
+
     var body: some View {
         Image(systemName: status.symbol)
             .foregroundStyle(status.tint)
             .imageScale(.medium)
+            #if os(iOS)
+            .frame(width: iconWidth)
+            #else
             .frame(width: 18)
+            #endif
             .accessibilityLabel(status.label)
             .help(status.label)
     }

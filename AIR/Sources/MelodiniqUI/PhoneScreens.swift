@@ -57,12 +57,12 @@ struct PhoneNowPlayingView: View {
                 }
                 Section {
                     if model.recent.isEmpty {
-                        Text(Str.popoverRecentEmpty.text).foregroundStyle(.secondary)
+                        Text(Str.popoverRecentEmpty.text).foregroundStyle(UIStyle.secondaryText)
                     } else {
                         ForEach(model.recent.prefix(8)) { r in
                             RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } }).listRowInsets(EdgeInsets())
                         }
-                        Button(Str.popoverFooterHistory.text, action: onSeeAll)
+                        Button(Str.phoneHistorySeeAll.text, action: onSeeAll)
                     }
                 } header: {
                     Text(Str.popoverRecentHeader.text)
@@ -99,7 +99,7 @@ struct PhoneHistoryView: View {
                     Picker(Str.historyFilterLabel.text, selection: $filter) {
                         ForEach(HistoryView.Filter.allCases) { Text($0.title).tag($0) }
                     }
-                    .pickerStyle(.segmented).labelsHidden().listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14))
+                    .pickerStyle(.menu)
                 }
                 Section {
                     ForEach(rows) { r in
@@ -108,7 +108,7 @@ struct PhoneHistoryView: View {
                             // Only a failure's reason (the server's own message) is worth showing. The others are engine codes
                             // ("unmatched: notInLibrary") that the status icon already says in words; the Mac keeps them in a tooltip.
                             if let outcome = r.outcome, ListenStatus(r) == .failed {
-                                Text(outcome).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
+                                Text(outcome).font(.caption).foregroundStyle(UIStyle.secondaryText).padding(.horizontal, 16).padding(.bottom, 8)
                             }
                         }
                         .listRowInsets(EdgeInsets())
@@ -128,19 +128,4 @@ struct PhoneHistoryView: View {
     }
 }
 
-struct PhoneSettingsView: View {
-    @Bindable var settings: AppSettings
-    let accounts: any AccountsActions
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                ScrobblingSection(settings: settings, showsCatchUp: true, accounts: accounts)
-                AppleMusicSection(accounts: accounts)
-                ServerSection(settings: settings, accounts: accounts)
-            }
-            .navigationTitle(Str.phoneTabSettings.text)
-        }
-    }
-}
 #endif
