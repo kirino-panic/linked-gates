@@ -3,18 +3,18 @@ import MelodiniqStrings
 import MelodiniqCore
 import Pipeline
 
-/// The status row. While music is playing there is nothing to wait for, so the row stays out of the way: it shows only for problems,
-/// for "waiting for activity" when nothing is playing, and for the failed/queued badges.
+/// The status row. While a song is on screen (playing or paused) there is nothing to wait for, so the row stays out of the way: it shows
+/// only for problems, for "waiting for activity" when nothing is on screen, and for the failed/queued badges.
 struct SourceStatusHeader: View {
     let status: SourceStatus
     let counts: QueueCounts
-    let isPlaying: Bool
+    let showsTrack: Bool
 
-    /// Healthy and busy playing: no status to report.
-    private var statusIsQuiet: Bool { if case .running = status { return isPlaying } else { return false } }
+    /// Healthy with a song on screen: no status to report. (Keying this on "playing" put "waiting for activity" above a paused song.)
+    private var statusIsQuiet: Bool { if case .running = status { return showsTrack } else { return false } }
 
-    static func isVisible(status: SourceStatus, counts: QueueCounts, isPlaying: Bool) -> Bool {
-        SourceStatusHeader(status: status, counts: counts, isPlaying: isPlaying).showsAnything
+    static func isVisible(status: SourceStatus, counts: QueueCounts, showsTrack: Bool) -> Bool {
+        SourceStatusHeader(status: status, counts: counts, showsTrack: showsTrack).showsAnything
     }
 
     private var showsAnything: Bool { !statusIsQuiet || counts.failed > 0 || counts.pending > 0 }
@@ -51,12 +51,17 @@ struct SourceStatusHeader: View {
     }
 }
 
+/// A count with a coloured dot. The words stay in the primary label colour: orange or red text on a pale tint of itself was
+/// about 1.7:1 and 2.5:1 in light mode, far under the 4.5:1 small text needs (HIG: accessibility, colour contrast).
 struct Badge: View {
     let text: String, tint: Color
     var body: some View {
-        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(tint)
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(tint.opacity(0.14), in: Capsule())
+        HStack(spacing: 4) {
+            Circle().fill(tint).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(text).font(.caption2.weight(.semibold)).foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(.quaternary, in: Capsule())
     }
 }
 
@@ -73,12 +78,13 @@ struct RecentRow: View {
                 Text(record.track.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
+            // Bordered, so the action doesn't read as one more timestamp; secondary text, as tertiary was under 2:1 in light mode.
             if status == .failed, let onRetry {
-                Button(Str.commonRetry.text, action: onRetry).buttonStyle(.borderless).font(.caption)
+                Button(Str.commonRetry.text, action: onRetry).buttonStyle(.bordered).controlSize(.small)
             } else if status == .held, let onRetry {
-                Button(Str.listenActionSendAnyway.text, action: onRetry).buttonStyle(.borderless).font(.caption)
+                Button(Str.listenActionSendAnyway.text, action: onRetry).buttonStyle(.bordered).controlSize(.small)
             } else {
-                Text(Format.when(record)).font(.caption).foregroundStyle(.tertiary)
+                Text(Format.when(record)).font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 5)
@@ -89,8 +95,10 @@ struct RecentRow: View {
     }
 }
 
+/// A menu-style row. The shortcut it shows is the one it registers: the hints used to be plain text, so ⌘Y did nothing.
 struct FooterButton: View {
-    let title: String, shortcut: String?
+    let title: String
+    let key: KeyEquivalent
     let action: () -> Void
     @State private var hovering = false
 
@@ -99,7 +107,7 @@ struct FooterButton: View {
             HStack {
                 Text(title)
                 Spacer()
-                if let shortcut { Text(shortcut).foregroundStyle(.tertiary) }
+                Text("⌘" + String(key.character).uppercased()).foregroundStyle(hovering ? Color.white.opacity(0.8) : Color.secondary)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(hovering ? Color.accentColor.opacity(0.9) : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -107,6 +115,7 @@ struct FooterButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(key, modifiers: .command)
         .onHover { hovering = $0 }
         .padding(.horizontal, 4)
     }
@@ -127,8 +136,8 @@ public struct MenuBarContent: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            if SourceStatusHeader.isVisible(status: model.sourceStatus, counts: model.counts, isPlaying: model.nowPlaying?.isPlaying == true) {
-                SourceStatusHeader(status: model.sourceStatus, counts: model.counts, isPlaying: model.nowPlaying?.isPlaying == true)
+            if SourceStatusHeader.isVisible(status: model.sourceStatus, counts: model.counts, showsTrack: model.nowPlaying != nil) {
+                SourceStatusHeader(status: model.sourceStatus, counts: model.counts, showsTrack: model.nowPlaying != nil)
                 Divider()
             }
             if let now = model.nowPlaying {
@@ -142,7 +151,7 @@ public struct MenuBarContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             } else {
                 VStack(spacing: 0) {
-                    Text(Str.popoverRecentHeader.text).font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    Text(Str.popoverRecentHeader.text).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 2)
                     ForEach(model.recent.prefix(5)) { r in
                         RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } })
@@ -152,9 +161,9 @@ public struct MenuBarContent: View {
             }
             Divider()
             VStack(spacing: 0) {
-                FooterButton(title: Str.popoverFooterHistory.text, shortcut: "⌘Y", action: onOpenHistory)
-                FooterButton(title: Str.popoverFooterSettings.text, shortcut: "⌘,", action: onOpenSettings)
-                FooterButton(title: Str.popoverFooterQuit.text, shortcut: "⌘Q", action: onQuit)
+                FooterButton(title: Str.popoverFooterHistory.text, key: "y", action: onOpenHistory)
+                FooterButton(title: Str.popoverFooterSettings.text, key: ",", action: onOpenSettings)
+                FooterButton(title: Str.popoverFooterQuit.text, key: "q", action: onQuit)
             }
             .padding(.vertical, 6)
         }

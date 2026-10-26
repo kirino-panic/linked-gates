@@ -43,9 +43,9 @@ struct PhoneNowPlayingView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    let playing = model.nowPlaying?.isPlaying == true
-                    if SourceStatusHeader.isVisible(status: model.sourceStatus, counts: model.counts, isPlaying: playing) {
-                        SourceStatusHeader(status: model.sourceStatus, counts: model.counts, isPlaying: playing)
+                    let showsTrack = model.nowPlaying != nil
+                    if SourceStatusHeader.isVisible(status: model.sourceStatus, counts: model.counts, showsTrack: showsTrack) {
+                        SourceStatusHeader(status: model.sourceStatus, counts: model.counts, showsTrack: showsTrack)
                         Divider()
                     }
                     if let now = model.nowPlaying { NowPlayingCard(now: now) } else { EmptyNowPlaying(message: setupMessage ?? Str.nowplayingEmptyMessage.text) }

@@ -37,15 +37,15 @@
 "nowplaying.a11y.percent" = "%1$d percent";
 
 /* ---- Menu-bar popover. %1$d is a count ---- */
-"popover.status.waiting" = "Waiting for Activity";
+"popover.status.waiting" = "Waiting for activity";
 "popover.status.starting" = "Starting…";
 "popover.status.restarting" = "Reconnecting…";
 "popover.status.unavailable" = "Can’t connect to Music.app";
 "popover.badge.failed" = "%1$d failed";
 "popover.badge.queued" = "%1$d queued";
-"popover.recent.header" = "RECENT";
+"popover.recent.header" = "Recent";
 "popover.recent.empty" = "Your scrobbles will show up here.";
-"popover.footer.history" = "Open History";
+"popover.footer.history" = "Show History";
 "popover.footer.settings" = "Settings…";
 "popover.footer.quit" = "Quit Melodiniq";
 

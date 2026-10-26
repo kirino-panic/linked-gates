@@ -103,7 +103,7 @@ final class OffscreenWindow: NSWindow {
     snapshot("popover-scrobbled", MenuBarContent(model: PreviewData.model(nowPlaying: PreviewData.playing(played: 118, artwork: cover))))
     snapshot("popover-library-paused", MenuBarContent(model: PreviewData.model(nowPlaying: PreviewData.playing(played: 12, catalog: nil, isPlaying: false))))
     snapshot("popover-unavailable", MenuBarContent(model: PreviewData.model(status: .unavailable("The adapter self-test failed (exit 1); macOS may have blocked it."), nowPlaying: nil, records: [])))
-    snapshot("popover-needs-setup", MenuBarContent(model: PreviewData.model(status: .running, nowPlaying: nil, records: []), setupMessage: "Add your Apple Music key in Settings to start."))
+    snapshot("popover-needs-setup", MenuBarContent(model: PreviewData.model(status: .running, nowPlaying: nil, records: []), setupMessage: Str.appSetupNeedsAppleMusic.text))
     snapshot("history", size: CGSize(width: 780, height: 380), HistoryView(model: PreviewData.model()))
     snapshotWindow("history-window", size: CGSize(width: 780, height: 420), HistoryView(model: PreviewData.model()))
     snapshot("settings-general", SettingsView(settings: settings, accounts: ready))
