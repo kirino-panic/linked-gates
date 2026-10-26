@@ -76,7 +76,7 @@ Catch-up signals:
 | A | Listen identity and server-visible marking (§1) | **done** (2026-10-08) |
 | B | iOS live source and iPhone app (§7, PORTABILITY) | **first version runs on the owner's iPhone**; open: keep-alive and distribution decision (PORTABILITY §7.2), iPad layout, provenance in history, MusicKit/ISRC on iOS via the raw `MusicDataRequest` path |
 | C | Catch-up (§2) | play-count catch-up **done, iPhone only, off by default**; not built: recently-played corroboration, held/review state, background scheduling |
-| D | CloudKit and dedup (§9) | feasibility **verified** (§8), design **done** (§9); **server check built** (§9.5, 2026-10-25; installed on the owner's iPhone and the settings reviewed by the owner; no real catch-up run through it yet, and H not measured); next step is §9.7 item 2 (`ListenSyncStore`, merge, hold and claim) |
+| D | CloudKit and dedup (§9) | feasibility **verified** (§8), design **done** (§9); **server check built** (§9.5, 2026-10-25; catch-up through the app with the check on **works on the owner's iPhone** (owner report, 2026-10-26); the "already scrobbled by another scrobbler" path is untested on a device, and the wait before checking is a setting, default 5 min); next step is §9.7 item 2 (`ListenSyncStore`, merge, hold and claim) |
 | — | Turn catch-up on by default | owner decision after D (§9.7 item 5) |
 | — | Two-device verification | after D: races, Mac asleep for days, iPhone offline, force-quit |
 
@@ -168,7 +168,7 @@ Later, additive only: `ISRCCache` (catalog ID → ISRC), `MatchCache`. Library-i
 **Reconstructed listen:**
 1. The planner finds candidates (built). Each gets an ISRC from the resolver before anything else.
 2. **Subtract known listens:** this device's own, plus every pulled `Listen` of the same catalog ID whose time window overlaps. Matching is one-to-one: one known listen explains at most one counted play.
-3. **Hold:** state `held` until every known device's `watermark` has passed the candidate's end, and at least *H* has passed (default 30 min, so another scrobbler's submission and Multi-Scrobbler's forwarding can land). Maximum hold ≈ 24 h, then the candidate goes to review, never to auto-submit.
+3. **Hold:** state `held` until every known device's `watermark` has passed the candidate's end, and at least *H* has passed (the §9.5 setting, default 5 min, so another scrobbler's submission and Multi-Scrobbler's forwarding can land). Maximum hold ≈ 24 h, then the candidate goes to review, never to auto-submit.
 4. **Server check** (§9.5), if configured.
 5. **Claim:** save the `Listen` with `claimedBy = me`, conditional on the record not existing (or being unchanged). Lost → mark `duplicate` locally. iCloud unavailable → stay held.
 6. Submit, flagged `reconstructed`/`estimated` as now. Push the final `state`.
@@ -178,7 +178,7 @@ Later, additive only: `ISRCCache` (catalog ID → ISRC), `MatchCache`. Library-i
 ### 9.5 Other scrobblers: the server check (built 2026-10-25)
 One setting, **"Improve compatibility with other scrobblers"**, on by default, shown on the iPhone only while catch-up is on (decision 32). Read-only. Anything that reaches the account counts, whichever client sent it, so nothing here is specific to one setup. Code: `Pipeline/OtherScrobblers.swift`, tests in `OtherScrobblersTests.swift`.
 - **Which account:** the server's own, named by `GET /1/validate-token` with the server token (works as-is on listenbrainz.org). **Advanced → ListenBrainz username** overrides it for a server that only forwards to ListenBrainz (Multi-Scrobbler has no read endpoint); that account is read from `api.listenbrainz.org` with **no token**, so the server token never leaves its server. A status line under the setting says whose listens are read, or why they can't be.
-- **When:** only `reconstructed` listens, after they resolve, and not before *estimated end + H* (H = 30 min, **provisional**), so the other scrobbler's listen has time to arrive.
+- **When:** only `reconstructed` listens, after they resolve, and not before *estimated end + H*, so the other scrobbler's listen has time to arrive. H is **Advanced → Wait before checking** (5, 10, 15, 30 or 60 min; **default 5**, owner 2026-10-26: Multi-Scrobbler forwards almost at once). An outage is covered by the canary, not by H.
 - **Fetch** the account's listens in `[start − duration − slack, start + duration + slack]`, slack 60 s (`max_ts` = the upper bound, 100 listens, filtered locally).
 - **Covered** if a server listen matches by **ISRC**, or by **Apple catalog ID** (`apple_music_id`, or an `origin_url` on music.apple.com). **Never by title or artist**: the owner's transformer rewrites text (FINDINGS). MusicBrainz recording IDs are not used: our listens never carry one.
 - **Not another scrobbler:** this device's own submissions on the server are recognised by `listened_at` (±2 s) plus ISRC or catalog ID, because Multi-Scrobbler drops the `melodiniq_*` keys. The queue now records what each listen was sent with (`sent_isrc`, `sent_catalog_id`). Another Melodiniq device's listen does count, which already prevents some Melodiniq-vs-Melodiniq duplicates before CloudKit.
@@ -202,7 +202,7 @@ One setting, **"Improve compatibility with other scrobblers"**, on by default, s
 5. Then the owner decides whether catch-up becomes on by default.
 
 ### 9.8 Open questions (all cross-device questions live here)
-- *H* (minimum hold) and slack: measure Multi-Scrobbler → ListenBrainz forwarding delay over a few days.
+- *H* is a setting (default 5 min, §9.5). Still worth knowing: the real forwarding delay (ListenBrainz `inserted_at` against our send time) and when the wrapper sends its scrobble, to check that 5 minutes is enough.
 - Should the wrapper put `origin_url = https://music.apple.com/song/<id>` in its scrobbles? Optional; it adds the catalog ID as a second key and keeps it on the server.
 - Do Multi-Scrobbler or ListenBrainz drop an identical `(track, listened_at)`? UNKNOWN; test with a deliberate duplicate before relying on it.
 - Can the owner's server delete a listen (for "exact replaces estimate", §3)?

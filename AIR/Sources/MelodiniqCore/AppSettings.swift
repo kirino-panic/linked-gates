@@ -40,6 +40,10 @@ public final class AppSettings {
     /// Advanced: a ListenBrainz username to check instead of the server's own account, for a server that forwards to ListenBrainz
     /// (Multi-Scrobbler can't be read back). Empty: use the account behind the server token.
     public var otherScrobblersUser: String { didSet { defaults.set(otherScrobblersUser, forKey: "otherScrobblersUser") } }
+    /// Advanced: how long after a caught-up play ends before the check looks for it, giving other scrobblers time to send it
+    /// (owner, 2026-10-26: Multi-Scrobbler forwards almost at once, so 5 minutes by default).
+    public var otherScrobblersWaitMinutes: Int { didSet { defaults.set(otherScrobblersWaitMinutes, forKey: "otherScrobblersWaitMinutes") } }
+    public static let otherScrobblersWaitChoices = [5, 10, 15, 30, 60]
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -50,6 +54,8 @@ public final class AppSettings {
         catchUpEnabled = defaults.bool(forKey: "catchUpEnabled")
         checkOtherScrobblers = defaults.object(forKey: "checkOtherScrobblers") as? Bool ?? true
         otherScrobblersUser = defaults.string(forKey: "otherScrobblersUser") ?? ""
+        let wait = defaults.integer(forKey: "otherScrobblersWaitMinutes")
+        otherScrobblersWaitMinutes = Self.otherScrobblersWaitChoices.contains(wait) ? wait : 5
     }
 
     public var serverHost: String? { URL(string: listenBrainzURL.trimmingCharacters(in: .whitespaces))?.host }
@@ -103,7 +109,9 @@ public enum SettingsConfiguration {
         let (urlText, allowHTTP, unmatched, catchUp) = await MainActor.run {
             (settings.listenBrainzURL.trimmingCharacters(in: .whitespaces), settings.allowPlainHTTP, settings.submitUnmatched, settings.catchUpEnabled)
         }
-        let (checkOthers, othersUser) = await MainActor.run { (settings.checkOtherScrobblers, settings.otherScrobblersUser) }
+        let (checkOthers, othersUser, othersWait) = await MainActor.run {
+            (settings.checkOtherScrobblers, settings.otherScrobblersUser, settings.otherScrobblersWaitMinutes)
+        }
         let storefront = await apple.storefront() ?? "us"
         let isrc = try ISRCResolver(authorizer: apple.authorizer, cachePath: supportDirectory.appendingPathComponent("isrc.sqlite").path,
                                     storefront: storefront, transport: apple.transport)
@@ -127,7 +135,8 @@ public enum SettingsConfiguration {
                                          history: history, submitter: submitter)
         config.playCounts = playCounts
         config.catchUp = CatchUpConfig(enabled: catchUp && playCounts != nil)
-        config.otherScrobblers = OtherScrobblersConfig(enabled: checkOthers, account: otherScrobblersAccount(user: othersUser, submitter: submitter))
+        config.otherScrobblers = OtherScrobblersConfig(enabled: checkOthers, account: otherScrobblersAccount(user: othersUser, submitter: submitter),
+                                                       hold: TimeInterval(othersWait * 60))
         return config
     }
 

@@ -80,7 +80,7 @@ public final class AppCore {
     private func watchSettings() {
         withObservationTracking {
             _ = (settings.submitUnmatched, settings.listenBrainzURL, settings.allowPlainHTTP, settings.catchUpEnabled,
-                 settings.checkOtherScrobblers, settings.otherScrobblersUser)
+                 settings.checkOtherScrobblers, settings.otherScrobblersUser, settings.otherScrobblersWaitMinutes)
         } onChange: { [weak self] in
             Task { @MainActor in self?.scheduleRestart(); self?.watchSettings() }
         }

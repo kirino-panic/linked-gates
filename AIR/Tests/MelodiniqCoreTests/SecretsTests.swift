@@ -90,6 +90,20 @@ final class SecretsTests: XCTestCase {
         XCTAssertTrue(ready.submitter is ListenBrainzSubmitter)
     }
 
+    func testOtherScrobblersWaitIsFiveMinutesUnlessChosen() async throws {
+        let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+        let secrets = Secrets(listenBrainzToken: CountingStore())
+        let byDefault = try await SettingsConfiguration.make(settings: settings(), secrets: secrets, supportDirectory: dir, apple: access())
+        XCTAssertEqual(byDefault.otherScrobblers.hold, 300)
+        XCTAssertTrue(byDefault.otherScrobblers.enabled)
+        let hour = try await SettingsConfiguration.make(settings: settings { $0.otherScrobblersWaitMinutes = 60 }, secrets: secrets, supportDirectory: dir, apple: access())
+        XCTAssertEqual(hour.otherScrobblers.hold, 3600)
+        // A value the picker doesn't offer (an old or hand-edited default) falls back to the default instead of becoming a zero wait.
+        let defaults = UserDefaults(suiteName: "melodiniq.test.\(UUID().uuidString)")!
+        defaults.set(0, forKey: "otherScrobblersWaitMinutes")
+        XCTAssertEqual(AppSettings(defaults: defaults).otherScrobblersWaitMinutes, 5)
+    }
+
     func testPlainHTTPNeedsTheExplicitAllowance() async throws {
         let dir = tempDir(); defer { try? FileManager.default.removeItem(at: dir) }
         let secrets = Secrets(listenBrainzToken: CountingStore("t"))

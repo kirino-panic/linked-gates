@@ -35,14 +35,15 @@ public struct OtherScrobblersConfig: Sendable {
     /// Nil: enabled, but nothing to read (no server and no username), so every candidate is held.
     public var account: ListenAccount?
     /// A candidate is not checked until this long after its estimated end, so the other scrobbler's listen has time to arrive.
-    /// PROVISIONAL: Multi-Scrobbler → ListenBrainz forwarding took minutes when checked once; measure it (§9.8).
+    /// Also the minimum age of the canary listen. The app takes it from a setting (5 minutes unless changed): the owner reports
+    /// Multi-Scrobbler forwards almost at once, and an outage is covered by the canary, not by this wait.
     public var hold: TimeInterval
     /// Added to each side of the match window, on top of the song's duration (the estimate can be off by about one play).
     public var slack: TimeInterval
     /// How long a successful read-path check (the canary) is trusted before it is repeated.
     public var canaryLifetime: TimeInterval
 
-    public init(enabled: Bool, account: ListenAccount? = nil, hold: TimeInterval = 1800, slack: TimeInterval = 60, canaryLifetime: TimeInterval = 600) {
+    public init(enabled: Bool, account: ListenAccount? = nil, hold: TimeInterval = 300, slack: TimeInterval = 60, canaryLifetime: TimeInterval = 600) {
         self.enabled = enabled; self.account = account; self.hold = hold; self.slack = slack; self.canaryLifetime = canaryLifetime
     }
 

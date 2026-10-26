@@ -66,6 +66,11 @@ struct ScrobblingSection: View {
                                     .textInputAutocapitalization(.never)
                                     #endif
                                 Text(Str.settingsOtherScrobblersUsernameDetail.text).font(.caption).foregroundStyle(.secondary)
+                                Picker(Str.settingsOtherScrobblersWait.text, selection: $settings.otherScrobblersWaitMinutes) {
+                                    ForEach(AppSettings.otherScrobblersWaitChoices, id: \.self) { Text(Str.settingsOtherScrobblersWaitMinutes.with($0)).tag($0) }
+                                }
+                                .padding(.top, 6)
+                                Text(Str.settingsOtherScrobblersWaitDetail.text).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
