@@ -27,7 +27,12 @@ struct SourceStatusHeader: View {
         case .running: Str.popoverStatusWaiting.text
         case .starting: Str.popoverStatusStarting.text
         case .restarting: Str.popoverStatusRestarting.text
+        // The iPhone has no Music.app to connect to; its reason (player access) is in the detail line.
+        #if os(iOS)
+        case .unavailable: Str.phoneStatusUnavailable.text
+        #else
         case .unavailable: Str.popoverStatusUnavailable.text
+        #endif
         }
     }
     private var detail: String? {
@@ -41,7 +46,12 @@ struct SourceStatusHeader: View {
                     Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true)
                     Text(text).font(.subheadline.weight(.semibold))
                 }
+                // On the iPhone the row is its own card, so badges alone start at the leading edge instead of floating right.
+                #if os(iOS)
+                if !statusIsQuiet { Spacer() }
+                #else
                 Spacer()
+                #endif
                 if counts.failed > 0 { Badge(text: Str.popoverBadgeFailed.with(counts.failed), tint: .red) }
                 if counts.pending > 0 { Badge(text: Str.popoverBadgeQueued.with(counts.pending), tint: .orange) }
             }
@@ -80,17 +90,32 @@ struct RecentRow: View {
             Spacer(minLength: 8)
             // Bordered, so the action doesn't read as one more timestamp; secondary text, as tertiary was under 2:1 in light mode.
             if status == .failed, let onRetry {
-                Button(Str.commonRetry.text, action: onRetry).buttonStyle(.bordered).controlSize(.small)
+                Button(Str.commonRetry.text, action: onRetry).buttonStyle(.bordered).rowActionSize()
             } else if status == .held, let onRetry {
-                Button(Str.listenActionSendAnyway.text, action: onRetry).buttonStyle(.bordered).controlSize(.small)
+                Button(Str.listenActionSendAnyway.text, action: onRetry).buttonStyle(.bordered).rowActionSize()
             } else {
                 Text(Format.when(record)).font(.caption).foregroundStyle(.secondary)
             }
         }
+        #if os(iOS)
+        .padding(.horizontal, 16).padding(.vertical, 8)   // touch: rows and their buttons near the 44 pt target (HIG: layout, iOS)
+        #else
         .padding(.horizontal, 14).padding(.vertical, 5)
+        #endif
         .contentShape(Rectangle())
         #if os(macOS)
         .help(record.outcome ?? status.label)
+        #endif
+    }
+}
+
+extension View {
+    /// Small next to a pointer, full size under a finger (the small one is well under the 44 pt touch target).
+    func rowActionSize() -> some View {
+        #if os(iOS)
+        controlSize(.regular)
+        #else
+        controlSize(.small)
         #endif
     }
 }

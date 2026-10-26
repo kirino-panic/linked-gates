@@ -65,8 +65,17 @@ struct ServerSection: View {
 
     var body: some View {
         Section {
+            #if os(iOS)
+            // An iOS form shows a text field's label only as its placeholder, so the field lost its name once a URL was typed.
+            LabeledContent(Str.accountsServerUrlLabel.text) {
+                TextField(Str.accountsServerUrlLabel.text, text: $settings.listenBrainzURL, prompt: Text(Str.accountsServerUrlPrompt.text))
+                    .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .multilineTextAlignment(.trailing)
+            }
+            #else
             TextField(Str.accountsServerUrlLabel.text, text: $settings.listenBrainzURL, prompt: Text(Str.accountsServerUrlPrompt.text))
                 .textContentType(.URL).autocorrectionDisabled()
+            #endif
             if isPlainHTTP, let host = settings.serverHost {
                 Toggle(isOn: $settings.allowPlainHTTP) {
                     VStack(alignment: .leading, spacing: 2) {

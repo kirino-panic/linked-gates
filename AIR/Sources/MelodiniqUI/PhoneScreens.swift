@@ -28,6 +28,7 @@ public struct PhoneRootView: View {
                 .tabItem { Label(Str.phoneTabNowPlaying.text, systemImage: "music.note") }.tag(Tab.nowPlaying)
             PhoneHistoryView(model: model)
                 .tabItem { Label(Str.phoneTabHistory.text, systemImage: "clock.arrow.circlepath") }.tag(Tab.history)
+                .badge(model.counts.failed)   // HIG: a tab badge for critical information (0 shows none)
             PhoneSettingsView(settings: settings, accounts: accounts)
                 .tabItem { Label(Str.phoneTabSettings.text, systemImage: "gearshape") }.tag(Tab.settings)
         }
@@ -39,32 +40,36 @@ struct PhoneNowPlayingView: View {
     let setupMessage: String?
     let onSeeAll: () -> Void
 
+    // An inset-grouped list with a large title, like the other tabs and the system apps; it was the Mac popover's blocks with
+    // hand-drawn dividers in a scroll view.
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    let showsTrack = model.nowPlaying != nil
-                    if SourceStatusHeader.isVisible(status: model.sourceStatus, counts: model.counts, showsTrack: showsTrack) {
-                        SourceStatusHeader(status: model.sourceStatus, counts: model.counts, showsTrack: showsTrack)
-                        Divider()
+            List {
+                let showsTrack = model.nowPlaying != nil
+                if SourceStatusHeader.isVisible(status: model.sourceStatus, counts: model.counts, showsTrack: showsTrack) {
+                    Section { SourceStatusHeader(status: model.sourceStatus, counts: model.counts, showsTrack: showsTrack).listRowInsets(EdgeInsets()) }
+                }
+                Section {
+                    Group {
+                        if let now = model.nowPlaying { NowPlayingCard(now: now) } else { EmptyNowPlaying(message: setupMessage ?? Str.nowplayingEmptyMessage.text) }
                     }
-                    if let now = model.nowPlaying { NowPlayingCard(now: now) } else { EmptyNowPlaying(message: setupMessage ?? Str.nowplayingEmptyMessage.text) }
-                    Divider()
+                    .listRowInsets(EdgeInsets())
+                }
+                Section {
                     if model.recent.isEmpty {
-                        Text(Str.popoverRecentEmpty.text).font(.callout).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                        Text(Str.popoverRecentEmpty.text).foregroundStyle(.secondary)
                     } else {
-                        Text(Str.popoverRecentHeader.text).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
                         ForEach(model.recent.prefix(8)) { r in
-                            RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } }).padding(.vertical, 3)
+                            RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } }).listRowInsets(EdgeInsets())
                         }
-                        Button(Str.popoverFooterHistory.text, action: onSeeAll).padding(14)
+                        Button(Str.popoverFooterHistory.text, action: onSeeAll)
                     }
+                } header: {
+                    Text(Str.popoverRecentHeader.text)
                 }
             }
+            .listStyle(.insetGrouped)
             .navigationTitle(Str.phoneTabNowPlaying.text)
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -100,8 +105,10 @@ struct PhoneHistoryView: View {
                     ForEach(rows) { r in
                         VStack(alignment: .leading, spacing: 2) {
                             RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } })
-                            if let outcome = r.outcome, [.failed, .notSubmitted, .held, .alreadyScrobbled].contains(ListenStatus(r)) {
-                                Text(outcome).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.bottom, 4)
+                            // Only a failure's reason (the server's own message) is worth showing. The others are engine codes
+                            // ("unmatched: notInLibrary") that the status icon already says in words; the Mac keeps them in a tooltip.
+                            if let outcome = r.outcome, ListenStatus(r) == .failed {
+                                Text(outcome).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 8)
                             }
                         }
                         .listRowInsets(EdgeInsets())
@@ -133,7 +140,6 @@ struct PhoneSettingsView: View {
                 ServerSection(settings: settings, accounts: accounts)
             }
             .navigationTitle(Str.phoneTabSettings.text)
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

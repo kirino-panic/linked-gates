@@ -121,6 +121,9 @@ public enum Str: String, CaseIterable, Sendable {
     case phoneTabNowPlaying = "phone.tab.nowPlaying"
     case phoneTabHistory = "phone.tab.history"
     case phoneTabSettings = "phone.tab.settings"
+    case phoneStatusUnavailable = "phone.status.unavailable"
+    case phoneSetupNeedsAppleMusic = "phone.setup.needsAppleMusic"
+    case phoneSetupNeedsServer = "phone.setup.needsServer"
     // Catch-up setting (iPhone)
     case settingsCatchUpTitle = "settings.catchUp.title"
     case settingsCatchUpDetail = "settings.catchUp.detail"

@@ -38,8 +38,14 @@ public final class AppCore {
     // MARK: derived UI state
 
     public var setupMessage: String? {
+        // On the iPhone "Settings" alone could mean the iOS Settings app, so the message names the tab.
+        #if os(iOS)
+        if !setup.signedInToAppleMusic { return Str.phoneSetupNeedsAppleMusic.text }
+        if !setup.hasServerConfig { return Str.phoneSetupNeedsServer.text }
+        #else
         if !setup.signedInToAppleMusic { return Str.appSetupNeedsAppleMusic.text }
         if !setup.hasServerConfig { return Str.appSetupNeedsServer.text }
+        #endif
         return nil
     }
 

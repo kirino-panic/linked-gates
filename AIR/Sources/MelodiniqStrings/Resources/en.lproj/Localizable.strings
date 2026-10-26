@@ -140,6 +140,9 @@
 "phone.tab.nowPlaying" = "Now Playing";
 "phone.tab.history" = "History";
 "phone.tab.settings" = "Settings";
+"phone.status.unavailable" = "Media & Apple Music access is off";
+"phone.setup.needsAppleMusic" = "Connect Apple Music in the Settings tab to start.";
+"phone.setup.needsServer" = "Add your server in the Settings tab to start sending scrobbles.";
 "settings.catchUp.title" = "Catch up on missed plays";
 "settings.catchUp.detail" = "When Melodiniq couldn’t watch, add the plays it can work out from your library’s play counts. Their times are estimates, and your server is told so.";
 "settings.catchUp.footer" = "Melodiniq only sees what plays while it’s open. This covers songs in your library; streamed songs that aren’t in it can’t be caught up.";
