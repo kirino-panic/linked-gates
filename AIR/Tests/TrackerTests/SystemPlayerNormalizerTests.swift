@@ -202,6 +202,25 @@ final class SystemPlayerNormalizerTests: XCTestCase {
         XCTAssertEqual(PlayerSnapshotLog.read(data), [a, b])
     }
 
+    func testArtworkReachesTheTrackAndALateArrivalUpdatesItWithoutANewListen() {
+        let cover = Data([0xFF, 0xD8, 0xFF, 0x01])
+        var withArt = item(); withArt.artworkData = cover
+        var n = SystemPlayerNormalizer()
+        guard case let .trackChanged(first, _, _, _, _) = n.ingest(snap(0, pos: 0)).first else { return XCTFail() }
+        XCTAssertNil(first.artworkData)
+        let e = n.ingest(snap(1, pos: 1, item: withArt))
+        XCTAssertTrue(e.contains { if case let .trackUpdated(t) = $0 { return t.artworkData == cover } else { return false } }, "\(e)")
+        XCTAssertFalse(e.contains { if case .trackChanged = $0 { return true } else { return false } })
+        XCTAssertEqual(replay(steady(from: 0, to: 2) + steady(from: 3, to: 60, startPos: 3, item: withArt)).listens.count, 1)
+    }
+
+    func testRecorderLogLeavesArtworkOut() throws {
+        var i = item(); i.artworkData = Data(repeating: 7, count: 4096)
+        let line = try PlayerSnapshotLog.line(snap(0, pos: 1, item: i))
+        XCTAssertLessThan(line.count, 1024)
+        XCTAssertNil(PlayerSnapshotLog.read(line).first?.item?.artworkData)
+    }
+
     // MARK: real device runs
 
     private func fixture(_ name: String) throws -> [PlayerSnapshot] {

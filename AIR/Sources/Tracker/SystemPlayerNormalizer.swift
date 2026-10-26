@@ -12,17 +12,23 @@ public struct PlayerItemInfo: Codable, Equatable, Sendable {
     public var artist: String?
     public var album: String?
     public var duration: Double?
+    /// Cover art (JPEG) for the now-playing card. Not part of the item's identity, and not coded: a recorded session would carry an image per line.
+    public var artworkData: Data?
 
-    public init(storeID: String, persistentID: String, title: String, artist: String?, album: String?, duration: Double?) {
+    public init(storeID: String, persistentID: String, title: String, artist: String?, album: String?, duration: Double?, artworkData: Data? = nil) {
         self.storeID = storeID; self.persistentID = persistentID; self.title = title; self.artist = artist; self.album = album; self.duration = duration
+        self.artworkData = artworkData
     }
+
+    private enum CodingKeys: String, CodingKey { case storeID, persistentID, title, artist, album, duration }
 
     var identity: String { persistentID + "|" + storeID }
 
     var track: TrackInfo {
         let hasStore = !storeID.isEmpty && storeID != "0"
         return TrackInfo(title: title, artist: artist, album: album, durationSeconds: (duration ?? 0) > 0 ? duration : nil,
-                         catalogID: hasStore ? storeID : nil, libraryID: persistentID.isEmpty || persistentID == "0" ? nil : persistentID)
+                         catalogID: hasStore ? storeID : nil, libraryID: persistentID.isEmpty || persistentID == "0" ? nil : persistentID,
+                         artworkData: artworkData)
     }
 }
 
@@ -116,7 +122,8 @@ public struct SystemPlayerNormalizer {
             stalePosition = nil
         }
         let newTrack = item.track
-        if !newTrack.sameMetadata(as: cur.track) { events.append(.trackUpdated(newTrack)) }
+        // Artwork can show up a reading after the item does (as on the Mac); it updates the card, never starts a new listen.
+        if !newTrack.sameMetadata(as: cur.track) || newTrack.artworkData != cur.artworkData { events.append(.trackUpdated(newTrack)) }
         current = item
 
         let pos = s.position

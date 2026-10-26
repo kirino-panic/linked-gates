@@ -62,6 +62,8 @@ private final class Observer {
     private var normalizer = SystemPlayerNormalizer()
     private var timer: Timer?
     private var tokens: [NSObjectProtocol] = []
+    /// The current item's encoded artwork, so the 1 s heartbeat does not re-render and re-encode the same cover every tick.
+    private var artwork: (persistentID: MPMediaEntityPersistentID, data: Data?)?
 
     init(events: AsyncStream<PlaybackEvent>.Continuation, recordTo: URL?) {
         self.events = events
@@ -106,12 +108,20 @@ private final class Observer {
     private func sample() {
         let item = player.nowPlayingItem.map {
             PlayerItemInfo(storeID: $0.playbackStoreID, persistentID: String($0.persistentID), title: $0.title ?? "", artist: $0.artist,
-                           album: $0.albumTitle, duration: $0.playbackDuration)
+                           album: $0.albumTitle, duration: $0.playbackDuration, artworkData: artworkData(for: $0))
         }
         let snapshot = PlayerSnapshot(at: Date(), state: PlayerSnapshot.State(rawValue: player.playbackState.rawValue) ?? .stopped,
                                       position: player.currentPlaybackTime, rate: Double(player.currentPlaybackRate), item: item)
         if let recorder, let line = try? PlayerSnapshotLog.line(snapshot) { try? recorder.write(contentsOf: line) }
         for e in normalizer.ingest(snapshot) { events.yield(e) }
+    }
+
+    /// Small enough for the card at 3x and to keep in memory. A miss (no artwork yet) is retried each tick until the cover appears.
+    private func artworkData(for item: MPMediaItem) -> Data? {
+        if let a = artwork, a.persistentID == item.persistentID, a.data != nil { return a.data }
+        let data = item.artwork?.image(at: CGSize(width: 300, height: 300))?.jpegData(compressionQuality: 0.85)
+        artwork = (item.persistentID, data)
+        return data
     }
 }
 #endif

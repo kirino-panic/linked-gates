@@ -69,11 +69,20 @@ private struct PreviewRoot: View {
 
     private var model: EngineModel {
         switch launch.state {
-        case "paused": PreviewData.model(nowPlaying: PreviewData.playing(played: 12, isPlaying: false))
+        case "paused": PreviewData.model(nowPlaying: PreviewData.playing(played: 12, isPlaying: false, artwork: Self.cover))
         case "empty": PreviewData.model(nowPlaying: nil, records: [])
         case "denied": PreviewData.model(status: .unavailable(Str.sourceSystemPlayerDenied.text), nowPlaying: nil, records: [])
-        default: PreviewData.model()
+        default: PreviewData.model(nowPlaying: PreviewData.playing(artwork: Self.cover))
         }
+    }
+
+    /// A synthetic square "album cover" (the Mac `ui-preview` draws the same one), since the Simulator has no player to supply art.
+    private static let cover: Data = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).pngData { ctx in
+        let cg = ctx.cgContext, pink = UIColor.systemPink.cgColor
+        let gradient = CGGradient(colorsSpace: nil, colors: [pink, UIColor.systemIndigo.cgColor] as CFArray, locations: nil)!
+        cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 600, y: 600), options: [])
+        cg.setFillColor(UIColor.white.withAlphaComponent(0.85).cgColor); cg.fillEllipse(in: CGRect(x: 150, y: 150, width: 300, height: 300))
+        cg.setFillColor(pink); cg.fillEllipse(in: CGRect(x: 260, y: 260, width: 80, height: 80))
     }
 
     var body: some View {
