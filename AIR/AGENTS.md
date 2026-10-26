@@ -4,7 +4,7 @@ Melodiniq scrobbles **Apple Music playback on macOS** to a **ListenBrainz-compat
 scrobble. It is a menu-bar app (SwiftUI, macOS 15+) plus a portable Swift package that is meant to carry an iOS app later.
 
 - Human overview: [README.md](README.md) · Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Workflow: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
-- iOS / cross-platform work: [docs/PORTABILITY.md](docs/PORTABILITY.md) · Multi-device plan (listen identity, catch-up, iCloud sync): [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)
+- iOS / cross-platform work: [docs/PORTABILITY.md](docs/PORTABILITY.md) · Multi-device plan (listen identity, catch-up, iCloud sync on hold): [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md)
 - Why things are the way they are: [docs/DECISIONS.md](docs/DECISIONS.md) · Raw evidence and experiment log: [FINDINGS.md](FINDINGS.md)
 
 ## The one-paragraph model
@@ -20,12 +20,13 @@ The full status table and order of work is [docs/CROSS_DEVICE.md](docs/CROSS_DEV
 - **Catch-up (built, iPhone only, off by default):** `Pipeline/CatchUp.swift` turns play-count diffs into flagged `reconstructed`/`estimated` listens; the engine runs it when the setting is on and a provider exists (`MediaLibraryPlayCounts`, iOS only; the Mac has none).
 - **Other-scrobblers check (built, on by default, catch-up listens only):** `Pipeline/OtherScrobblers.swift` reads the ListenBrainz account back and drops a catch-up listen another scrobbler already sent; it fails closed (waits or holds). [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §9.5, decisions 31–32.
 
-**Still planned:** **CloudKit sync (committed 2026-10-25; design in [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §9, read it before touching sync or catch-up)**, catch-up on by default (blocked on CloudKit), the iOS keep-alive/distribution decision. **No Windows edition** (decision 30). Keep CloudKit types inside the CloudKit store implementation (the `ListenSyncStore` protocol is what makes the merge logic testable). Dedup matches on IDs and time (ISRC, catalog ID), **never on title/artist**: transformers downstream rewrite text.
+**On hold:** **CloudKit sync (decision 33, 2026-10-26).** Its design is [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §9; all its code (sync seam, CloudKit probe) is on the `cloudkit` branch, not `main`. Don't build CloudKit features on `main`; §5 there lists what would bring it back. If it resumes, keep CloudKit types inside the CloudKit store implementation (the `ListenSyncStore` protocol is what makes the merge logic testable).
+**Still planned:** the iOS keep-alive/distribution decision. Catch-up on by default is not planned while CloudKit is on hold. **No Windows edition** (decision 30). Dedup matches on IDs and time (ISRC, catalog ID), **never on title/artist**: transformers downstream rewrite text.
 Read [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) and [docs/PORTABILITY.md](docs/PORTABILITY.md) before changing the queue schema, `ListenRecord`, or `PlaybackEvent`.
 
 Two rules that follow from the evidence (FINDINGS.md):
 - An **estimated time must never be submitted or shown as exact**.
-- **Library play counts sync between devices (eventually).** Do not enable catch-up on two devices before CloudKit (or another way to share each device's listens) exists, or each will reconstruct the other's plays.
+- **Library play counts sync between devices (eventually).** Do not enable catch-up on two devices while CloudKit is on hold (or before another way to share each device's listens exists), or each will reconstruct the other's plays.
 
 ## Hard rules (each one cost something to learn)
 1. **Never ship, store or ask for an Apple developer key/token in the app.** Apple Music access in the app is native MusicKit only
@@ -65,7 +66,7 @@ Two rules that follow from the evidence (FINDINGS.md):
 
 The Xcode project lives in `App/` (generated from `App/project.yml` with XcodeGen; the `.xcodeproj` is not committed) with two thin shells: `Melodiniq` (macOS, `App/Sources`,
 `AppController`) and `MelodiniqPhone` (iPhone, `App/iOS`, `PhoneController`). Both wrap `AppCore`, which wires settings/Keychain/engine and implements `AccountsActions`.
-`Tools/` holds throwaway probes whose questions are answered (`CloudKitProbe`, `IOSPlaybackSpike`); keep them for re-checks, don't build on them.
+`Tools/` holds throwaway probes whose questions are answered (`IOSPlaybackSpike`; `CloudKitProbe` is on the `cloudkit` branch); keep them for re-checks, don't build on them.
 
 ## Commands
 ```bash

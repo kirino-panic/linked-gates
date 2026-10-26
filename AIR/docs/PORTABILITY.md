@@ -1,6 +1,6 @@
 # Cross-platform portability (macOS → iOS, and other editions)
 
-**Audience:** an agent (or person) working on the iOS app or another edition. Read [AGENTS.md](../AGENTS.md) first; its hard rules apply to every platform. The cross-device design (identity, catch-up, CloudKit) is in [CROSS_DEVICE.md](CROSS_DEVICE.md); this file is about the platform.
+**Audience:** an agent (or person) working on the iOS app or another edition. Read [AGENTS.md](../AGENTS.md) first; its hard rules apply to every platform. The cross-device design (identity, catch-up, CloudKit on hold) is in [CROSS_DEVICE.md](CROSS_DEVICE.md); this file is about the platform.
 **Honesty convention** (same labels in [CROSS_DEVICE.md](CROSS_DEVICE.md) and [FINDINGS.md](../FINDINGS.md)):
 **VERIFIED** = observed in this repo on a real build, or by compiling/running our own code · **CHECKED** = read first-hand from a primary source (official documentation, a vendor page, someone's source code) but not run here ·
 **REPORTED** = secondhand (forum posts, reviews, anecdotes) · **LIKELY** = general platform knowledge or inference, untested · **UNKNOWN** = a question to answer by experiment.

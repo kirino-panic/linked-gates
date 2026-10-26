@@ -45,7 +45,7 @@ sessions; `scripts/ios-app.sh pull` copies them off the device. No simulator run
 | Probe the user's library/history | `swift run melodiniq-probe --index` / `--match-log <file>` / `--watch` |
 | Diagnose Keychain trust across rebuilds | `Melodiniq --probe-keychain [--cleanup]` (creates/reads/deletes a throwaway item) |
 | Try wording without rebuilding | copy `Localizable.strings` to `~/Library/Application Support/melodiniq/` and edit the copy (see "Strings") |
-| Re-check CloudKit under a signing flavour | `scripts/probe-cloudkit.sh dev\|devid` (throwaway `Tools/CloudKitProbe`; `NOTARIZE=1` to notarize) |
+| Re-check CloudKit under a signing flavour | on hold: `scripts/probe-cloudkit.sh dev\|devid` and `Tools/CloudKitProbe` are on the `cloudkit` branch (decision 33) |
 
 ### CLI environment
 `MELODINIQ_AM_KEY_PATH` / `_KEY_ID` / `_TEAM_ID` (MusicKit `.p8`; `APPLE_MUSIC_*` is accepted as a fallback), `_STOREFRONT`, `_CACHE_PATH`, `MELODINIQ_AM_USER_TOKEN`

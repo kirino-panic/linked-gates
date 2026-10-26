@@ -1,6 +1,6 @@
 # Cross-device scrobbling: listen identity, catch-up and iCloud sync
 
-**Status (2026-10-25):** listen identity is built (§1). Play-count catch-up is built and wired into the engine, but only the iPhone app supplies a play-count provider, and it is **off by default** (§2). The iPhone live source and a first iPhone app exist (§7). **CloudKit is committed (decision 30) and designed (§9); nothing of it is built.** The current order of work is §5.
+**Status (2026-10-25):** listen identity is built (§1). Play-count catch-up is built and wired into the engine, but only the iPhone app supplies a play-count provider, and it is **off by default** (§2). The iPhone live source and a first iPhone app exist (§7). **CloudKit is on hold (decision 33, 2026-10-26).** It is designed (§9); the portable sync seam built so far, and the CloudKit probe, live on the `cloudkit` branch, not on `main`. The current order of work is §5.
 Evidence for every platform claim is in [FINDINGS.md](../FINDINGS.md) ("iOS scrobbling" and the spike runs). Labels as defined in [PORTABILITY.md](PORTABILITY.md): **VERIFIED**, **CHECKED**, **REPORTED**, **LIKELY**, **UNKNOWN**.
 
 ## Goals
@@ -48,7 +48,7 @@ Catch-up signals:
 - Idempotent: a candidate's UUID is a hash of (song, estimated start second), the baseline moves only after queueing, and the queue ignores a repeated UUID.
 - Validated against real device numbers: start times within 1.5 s of when the loops began (third spike run); 4 candidates for 4 suspended loops (fifth run).
 - Known limits: library songs only; a paused live play can land in the wrong window; Apple's rule for when a play counts is not fully known; count updates can lag by more than a minute.
-- **Cannot tell another device's plays from this one's.** Play counts sync between devices (below), so a device would reconstruct the other's plays. That is what §9 solves; until then do not enable catch-up on two devices.
+- **Cannot tell another device's plays from this one's.** Play counts sync between devices (below), so a device would reconstruct the other's plays. That is what §9 would solve; while CloudKit is on hold, do not enable catch-up on two devices.
 
 **Why the iPhone leads catch-up (decision 25):** iOS suspends the app whenever it is not in the foreground (screen lock does not help), so most unobserved plays happen there; the Mac's menu-bar app has few blind spots; when the Mac sleeps only the iPhone can recover anything. "Designated device" applies to account-wide signals (recently played). Play-count catch-up reconstructs only plays the device itself did not observe, but the counts it reads are shared.
 
@@ -60,7 +60,7 @@ Catch-up signals:
 - **Exact beats estimate:** before submitting a live listen, check for an already-submitted reconstructed listen of the same catalog ID close by in time; mark the live one `duplicate`, or replace the estimate where the server supports deletion (ListenBrainz has a delete API; Multi-Scrobbler: UNKNOWN).
 - How these become records and flows: §9.
 
-## 4. iCloud sync principles (CloudKit private database)
+## 4. iCloud sync principles (CloudKit private database; on hold, decision 33)
 - One container shared by both apps (decision 28: one App ID), a custom zone, `CKSyncEngine` (iOS 17 / macOS 14+, under our floors), which handles offline queues, change tokens and push hints.
 - Pushes are hints only (low priority, throttled, dropped after force-quit: CHECKED in Apple's documentation). Each device also fetches when it runs.
 - **A live listen is submitted by the device that detected it.** No coordination; sync only makes its state visible.
@@ -76,9 +76,11 @@ Catch-up signals:
 | A | Listen identity and server-visible marking (§1) | **done** (2026-10-08) |
 | B | iOS live source and iPhone app (§7, PORTABILITY) | **first version runs on the owner's iPhone**; open: keep-alive and distribution decision (PORTABILITY §7.2), iPad layout, provenance in history, MusicKit/ISRC on iOS via the raw `MusicDataRequest` path |
 | C | Catch-up (§2) | play-count catch-up **done, iPhone only, off by default**; not built: recently-played corroboration, held/review state, background scheduling |
-| D | CloudKit and dedup (§9) | feasibility **verified** (§8), design **done** (§9); **server check built** (§9.5, 2026-10-25; catch-up through the app with the check on **works on the owner's iPhone** (owner report, 2026-10-26); the "already scrobbled by another scrobbler" path is untested on a device, and the wait before checking is a setting, default 5 min); next step is §9.7 item 2 (`ListenSyncStore`, merge, hold and claim) |
-| — | Turn catch-up on by default | owner decision after D (§9.7 item 5) |
+| D | CloudKit and dedup (§9) | **on hold** (decision 33, 2026-10-26): resume only on a trigger below. Feasibility **verified** (§8), design **done** (§9), sync seam on the `cloudkit` branch; **server check built** (on `main`) (§9.5, 2026-10-25; catch-up through the app with the check on **works on the owner's iPhone** (owner report, 2026-10-26); the "already scrobbled by another scrobbler" path is untested on a device, and the wait before checking is a setting, default 5 min) |
+| — | Turn catch-up on by default | not while D is on hold; the owner may revisit it on the evidence below |
 | — | Two-device verification | after D: races, Mac asleep for days, iPhone offline, force-quit |
+
+**Why D is on hold, and what would bring it back (decision 33).** On the owner's setup only the iPhone runs catch-up (the Mac has no play-count provider), so CloudKit's job today would be keeping the Mac's plays out of the iPhone's catch-up. The count-lag guard (§2) drops most of those, because play counts sync slowly, and the server check (§9.5) catches the rest when the account can be read. CloudKit's costs are up front and permanent (entitlements, profiles, an add-only schema, release pipeline). Instead: run iPhone catch-up with the check on and watch (1) listens held in "Waiting for you", (2) listens dropped as already sent by another Melodiniq device, (3) real duplicates on the account (same ISRC within minutes). **Resume D when:** duplicates appear, held listens become a chore, a second device runs catch-up (iPad, a Mac provider), or a cross-device history is wanted. To resume: `git switch cloudkit` and rebase it on `main`; §9.7 there records what is built and what is left.
 
 ## 6. How the plan got here (record)
 - **2026-10-07, first plan:** Mac first (decision 21): identity, catch-up on the Mac, CloudKit on the Mac, then the iOS app.
@@ -97,7 +99,7 @@ Catch-up signals:
 
 ## 8. CloudKit feasibility check: result (2026-10-07)
 **Verdict: works.** A Developer ID-signed, hardened-runtime, **non-sandboxed**, notarized and stapled build, launched outside Xcode (Gatekeeper: "Notarized Developer ID"), reached the private database of container `iCloud.com.example.Melodiniq`: account available, zone created, record saved, fetched and deleted.
-Probe: `Tools/CloudKitProbe`, run with `scripts/probe-cloudkit.sh devid` (`NOTARIZE=1` to notarize).
+Probe: `Tools/CloudKitProbe`, run with `scripts/probe-cloudkit.sh devid` (`NOTARIZE=1` to notarize). Both are on the `cloudkit` branch only (decision 33).
 Not tested: two devices, `CKSyncEngine`, restore after a fresh install, a CloudKit-linked build of the real app (the real app has no iCloud entitlement yet).
 
 What it took (the release pipeline must repeat all of it):
@@ -110,7 +112,7 @@ What it took (the release pipeline must repeat all of it):
 Side effects left in the account: the iCloud/CloudKit service on the App ID, the container, the registered Mac, and a deployed `ProbeRecord` type in the production schema (harmless, unused). The probe app uses the real bundle ID, so installing it replaces nothing but shares the container.
 
 ## 9. CloudKit and dedup design (step D, committed 2026-10-25): wireframe
-**Status:** design only, nothing built. Decisions 30 and 31. Evidence: FINDINGS "ListenBrainz read-back through Multi-Scrobbler".
+**Status: on hold (decision 33).** Design only on `main`; the sync seam (item 2, partly built) is on the `cloudkit` branch. §9.5 (the server check) is built and in use on `main`. Decisions 30, 31 and 33. Evidence: FINDINGS "ListenBrainz read-back through Multi-Scrobbler".
 
 ### 9.1 The problem in one table
 Every play of a library song raises its play count in the shared iCloud library, whichever device played it. That count is catch-up's main signal, and it does not say where the play happened.
@@ -173,7 +175,7 @@ Later, additive only: `ISRCCache` (catalog ID → ISRC), `MatchCache`. Library-i
 5. **Claim:** save the `Listen` with `claimedBy = me`, conditional on the record not existing (or being unchanged). Lost → mark `duplicate` locally. iCloud unavailable → stay held.
 6. Submit, flagged `reconstructed`/`estimated` as now. Push the final `state`.
 
-**Same play reconstructed on two devices:** the candidate UUID hashes (catalog ID, estimated start second) (`CatchUpPlanner.identity`), and both devices derive the start from the same synced `lastPlayedDate`, so they usually produce the **same** UUID and the claim decides. The start can differ by a second (whole-second rounding of `lastPlayedDate − duration`, durations from different APIs), so the claim must also treat "same catalog ID, start within a few seconds, already claimed" as lost. Test this with the fake store.
+**Same play reconstructed on two devices:** the candidate UUID hashes (catalog ID, estimated start second) (`CatchUpPlanner.identity`), and both devices derive the start from the same synced `lastPlayedDate`, so they usually produce the **same** UUID and the claim decides. The start can differ by a second (whole-second rounding of `lastPlayedDate − duration`, durations from different APIs), so the claim must also treat "same catalog ID, start within a few seconds, already claimed" as lost. Found while building item 2: a conditional save of the `Listen` record alone cannot do that, so the claim also takes the recording in a 10 s time bucket on two grids offset by 5 s, saved atomically as `Claim` records (an extra record type); two estimates under 5 s apart always share a key. Built and tested on the `cloudkit` branch (`ClaimKeys`).
 
 ### 9.5 Other scrobblers: the server check (built 2026-10-25)
 One setting, **"Improve compatibility with other scrobblers"**, on by default, shown on the iPhone only while catch-up is on (decision 32). Read-only. Anything that reaches the account counts, whichever client sent it, so nothing here is specific to one setup. Code: `Pipeline/OtherScrobblers.swift`, tests in `OtherScrobblersTests.swift`.
@@ -194,7 +196,7 @@ One setting, **"Improve compatibility with other scrobblers"**, on by default, s
 - **Which way it errs:** a wrong "covered" silently loses a real HomePod play; a wrong "not covered" creates a duplicate. The design leans towards losing over duplicating (exact IDs, one-to-one matching, fail closed, review instead of guessing), in line with "never present an estimate as exact".
 - **Not solvable here:** a play that nothing scrobbled and that did not raise a play count (a non-library song on a HomePod). Recently-played corroboration (not built) is the only signal for those.
 
-### 9.7 Order of work
+### 9.7 Order of work (on hold after item 1, decision 33)
 1. **Done 2026-10-25.** **Server check first, without CloudKit** (`Pipeline`, portable). It already makes single-device catch-up safe against the wrapper. Tests from recorded ListenBrainz JSON (scrub titles). Settings strings in `Localizable.strings` (rule 4).
 2. `ListenSyncStore`, `FakeSyncStore`, merge, hold and claim logic, with tests (including the "start off by one second" claim race).
 3. `CloudKitSyncStore`. Create the record types in the Development schema, then deploy to Production (**rule 9: disclose before doing it**; additive only). Mac round trip, then restore after a fresh install.

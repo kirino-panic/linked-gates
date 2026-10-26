@@ -3,7 +3,7 @@
 Scrobble **Apple Music** from your Mac to a **ListenBrainz-compatible server**, with the **exact Apple Music catalog ID and ISRC** on every scrobble, real play-time
 tracking (pauses, seeks and skips handled), and correct repeat handling (each loop of a repeat-one song is its own listen).
 
-Status: working menu-bar app on macOS; the Developer ID + notarization path is verified end to end (`scripts/release.sh`). A first iPhone app runs as a development build (foreground capture, optional catch-up). iCloud sync between devices is designed, not built. A Mac App Store edition would need a different playback source and is not built; there is no Windows edition (the owner's Windows listening is scrobbled by another app).
+Status: working menu-bar app on macOS; the Developer ID + notarization path is verified end to end (`scripts/release.sh`). A first iPhone app runs as a development build (foreground capture, optional catch-up). iCloud sync between devices is designed but on hold (decision 33; work so far on the `cloudkit` branch). A Mac App Store edition would need a different playback source and is not built; there is no Windows edition (the owner's Windows listening is scrobbled by another app).
 
 ## How it works, in short
 A helper reads what Music.app is playing (position, rate, identity, artwork). A pure tracker decides when a real listen happened. Each listen is queued with its true

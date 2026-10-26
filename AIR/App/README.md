@@ -9,6 +9,6 @@ The Xcode project is generated from `project.yml` with [XcodeGen](https://github
 | `Sources/` | Mac shell: `MelodiniqApp`, `AppController` (menu bar, launch at login, the `--open-history` / `--probe-*` developer flags) |
 | `iOS/` | iPhone shell: `PhoneController` (system-player source, play-count provider, catch-up trigger) and its `Info.plist` |
 | `Base.xcconfig` | Ad-hoc signing defaults; includes the untracked `Local.xcconfig` (copy `Local.xcconfig.example`: bundle ID, team, signing style) |
-| `Melodiniq.entitlements` | Empty: MusicKit needs no entitlement. iCloud/CloudKit entitlements are added only when sync is built (docs/CROSS_DEVICE.md §8) |
+| `Melodiniq.entitlements` | Empty: MusicKit needs no entitlement. iCloud/CloudKit entitlements are added only if sync is built (on hold, decision 33; docs/CROSS_DEVICE.md §8) |
 
 Setup, building, signing, releasing and verifying UI: [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).

@@ -7,7 +7,6 @@ vendor/
 .DS_Store
 build/
 App/Melodiniq.xcodeproj/
-Tools/CloudKitProbe/CloudKitProbe.xcodeproj/
 ui-snapshots/
 App/Local.xcconfig
 .swiftpm/
