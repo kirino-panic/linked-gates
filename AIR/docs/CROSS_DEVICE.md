@@ -1,6 +1,6 @@
 # Cross-device scrobbling: listen identity, catch-up and iCloud sync
 
-**Status:** plan (2026-10-07). **Built so far (step A, 2026-10-08):** listen identity in the queue and the `melodiniq_*` marking on submitted listens (see "Step A as built" below). Everything else below is not built yet. Evidence for every platform claim is in [FINDINGS.md](../FINDINGS.md) ("iOS scrobbling").
+**Status:** plan (2026-10-07). **Built so far (step A, 2026-10-08):** listen identity in the queue and the `melodiniq_*` marking on submitted listens (see "Step A as built" below). Everything else below is not built yet. **CloudKit is committed and the dedup design is §9** (2026-10-25). Evidence for every platform claim is in [FINDINGS.md](../FINDINGS.md) ("iOS scrobbling").
 Labels as defined in [PORTABILITY.md](PORTABILITY.md): **VERIFIED**, **CHECKED**, **REPORTED**, **LIKELY**, **UNKNOWN**.
 
 ## Goals
@@ -119,7 +119,7 @@ Make the **ListenBrainz server the coordination point**, and add machinery only 
 Relative to §5: steps 0 and 1 are kept, step 2 (catch-up) moves after the iOS app, and step 3 (CloudKit) becomes D, but run its Developer ID feasibility check early (alongside A), because a failure there changes the design.
 
 ## 7. Owner direction and endpoint findings (2026-10-07)
-- **Collision metadata (owner idea):** feasible only at first submission. ListenBrainz has no edit endpoint. The owner's endpoint is Multi-Scrobbler: it keeps custom `additional_info` keys but does not forward them, and offers no way to read listens back (FINDINGS). So §6.2 "dedup against the server" is withdrawn.
+- **Collision metadata (owner idea):** feasible only at first submission. ListenBrainz has no edit endpoint. The owner's endpoint is Multi-Scrobbler: it keeps custom `additional_info` keys but does not forward them, and offers no way to read listens back (FINDINGS). So §6.2 "dedup against the server" is withdrawn. *(2026-10-25: reinstated in a different form. A ListenBrainz account downstream of Multi-Scrobbler can be read; see §9.5.)*
 - **What replaces it:** (1) deterministic estimated `listened_at` (§6.1 item 3), so a repeated reconstruction is the same listen; (2) one designated catch-up device; (3) `melodiniq_origin_device`, `melodiniq_provenance`, `melodiniq_timing` on every listen as an audit trail; (4) the local queue and CloudKit (later) for cross-device claims.
 - **iPhone-led catch-up (owner):** the iPhone is the default catch-up device (decision 25). The Mac does live capture and, with no iPhone registered, its own catch-up.
 - Whether Multi-Scrobbler de-duplicates identical `(track, listened_at)` is UNKNOWN; test with a deliberate duplicate submission before relying on it.
@@ -179,3 +179,100 @@ What it took (the release pipeline must repeat all of it):
 - **API gotcha:** `modifyRecords` reports per-record failures in its results and does not throw. Check `saveResults` / `deleteResults`, or a failed save looks like a success (this hid the schema error in the first run of the probe).
 
 Side effects left in the account: the iCloud/CloudKit service on the App ID, the container, the registered Mac, and a deployed `ProbeRecord` type in the production schema (harmless, unused; the real schema will be designed separately). The probe app uses the real bundle ID, so installing it replaces nothing but shares the container.
+
+## 9. CloudKit and dedup design (step D, committed 2026-10-25): wireframe
+**Status:** design only, nothing built. Decisions 30 and 31. This replaces the "PINNED" section older notes point to (it was never written). Evidence: FINDINGS "ListenBrainz read-back through Multi-Scrobbler".
+
+### 9.1 The problem in one table
+Every play of a library song raises its play count in the shared iCloud library, whichever device played it. That count is catch-up's main signal, and it does not say where the play happened.
+
+| Where it played | Scrobbled live by | Raises the shared count | Catch-up must | Removed by |
+|---|---|---|---|---|
+| Mac, Melodiniq running | Melodiniq (Mac) | yes | ignore | local subtraction (built) |
+| iPhone, Melodiniq observing | Melodiniq (iPhone) | yes | ignore | **CloudKit**: the other device sees it |
+| iPhone, Melodiniq suspended | nobody | yes | **reconstruct** | — |
+| Another scrobbler (owner: Apple Music web-app wrapper on Windows) | that scrobbler | yes | ignore | **server check** (§9.5) |
+| HomePod, Apple TV, CarPlay without the phone app | nobody | yes | **reconstruct** | — |
+
+Three layers, each removing one kind of false candidate:
+1. **Local subtraction** (built): this device's own live listens.
+2. **CloudKit** (§9.2–9.4): every Melodiniq device's listens, plus claims so a reconstructed listen is submitted once.
+3. **Server check** (§9.5): anything any other scrobbler sent to the same account.
+
+What survives all three is reconstructed: HomePod, Apple TV and suspended-iPhone plays.
+
+### 9.2 Records (CloudKit private database, one custom zone)
+Plain fields only (strings, integers, dates, string lists): no `CKReference`, no assets. That keeps the mapping to the portable model trivial, and keeps the record shape readable by any client later. Record names are our own deterministic IDs, so a repeated save is idempotent. **Production schema can only be added to** (§8), so start with the smallest set and add caches later.
+
+| Record type | Record name | Fields | Written by |
+|---|---|---|---|
+| `Listen` | listen `uuid` | `listenedAt`, `originDevice`, `provenance`, `timing`, `timingMethod`, `catalogID`, `isrc`, `title`, `artist`, `album`, `durationSeconds`, `playedSeconds`, `state` (`pending`/`held`/`submitted`/`duplicate`/`skipped`/`failed`), `claimedBy`, `submittedAt`, `coveredBy` (why a candidate was dropped: `device:<id>` or `server:<isrc>@<ts>`) | the device that detected it (live) or that won the claim (reconstructed) |
+| `Device` | device ID | `platform`, `displayName`, `appVersion`, `lastSeen`, `watermark` (my listens and coverage are uploaded up to T), `catchUpEnabled` | each device, for itself |
+| `Coverage` | `<deviceID>-<start>` | `deviceID`, `start`, `end` | each device: the intervals it was observing live |
+
+Later, additive only: `ISRCCache` (catalog ID → ISRC), `MatchCache`. Library-index sync is dropped for now: the iPhone gets exact catalog IDs from `playbackStoreID` (FINDINGS "iOS device spike").
+
+Not synced, unchanged: server tokens and every other secret (rule 3), and live "now playing" state (per device, changes every second).
+
+**Keep it small (owner, 2026-10-25: avoid bloat).** The private database counts against the user's iCloud storage.
+- **No cache record types in the first version.** Every `Listen` already carries `catalogID` and `isrc`, so each device fills its local ISRC cache from the listens it pulls. Add `ISRCCache`/`MatchCache` only if a measurement shows repeated API lookups that this does not cover.
+- **`Listen` is kept for good:** it is the cross-device history. Estimate (not measured): well under 1 KB a record, about 11,000 a year at ~30 listens a day, so roughly 10 MB a year. Keep `title`/`artist`/`album` on it, so another device can show the listen without an API lookup per row.
+- **`Coverage` is merged and pruned:** each device merges adjacent or overlapping intervals before pushing (a pause or wake must not create a new record), and deletes its own intervals older than 7 days. Coverage only matters until the maximum hold (≈ 24 h) has passed.
+- **`Device` records expire:** a device not seen for 90 days stops counting for watermarks and holds (so a wiped or replaced phone cannot block catch-up), and can be removed by hand in Settings. A fresh install is a new device (step A), so this happens on every reinstall.
+- **Push on changes that matter, not on ticks:** a listen queued, submitted, claimed or marked duplicate; a coverage interval closed; the watermark at most every few minutes while it moves. Never on heartbeats or position updates.
+
+### 9.3 Seams (portable code; CloudKit stays in one implementation)
+- `Pipeline` gets a protocol, roughly:
+  ```swift
+  public protocol ListenSyncStore: Sendable {
+      func push(_ records: [SyncRecord]) async throws -> [SyncPushResult]   // per-record results, never "all or nothing"
+      func pull(since: SyncToken?) async throws -> SyncChanges              // records, deletions, next token
+      func claim(_ listenID: UUID, device: String) async throws -> ClaimResult  // .won / .lost(by:) / .unavailable
+  }
+  ```
+  `SyncRecord` is a plain enum over listen, device and coverage values. No CloudKit types appear outside the implementation.
+- `FakeSyncStore` in tests: in-memory, can be made to lose races, drop pushes, lag, or go away. All merge and claim logic is tested against it first.
+- `CloudKitSyncStore` in a new Apple-only target (beside `MusicKitBridge`), on `CKSyncEngine`. Checks `saveResults` per record (§8: `modifyRecords` does not throw on per-record failures).
+- The engine syncs on launch, wake, foreground, after each submission, and on push hints (hints only: CHECKED, §4).
+
+### 9.4 Flows
+**Live listen:** detect → queue locally → submit (unchanged) → push a `Listen` record with `state` → other devices pull it and subtract it from their catch-up. No claim needed (§4 rule 1).
+
+**Reconstructed listen:**
+1. The planner finds candidates (built). Each gets an ISRC from the resolver before anything else.
+2. **Subtract known listens:** this device's own, plus every pulled `Listen` of the same catalog ID whose time window overlaps. Matching is one-to-one: one known listen explains at most one counted play.
+3. **Hold:** state `held` until every known device's `watermark` has passed the candidate's end, and at least *H* has passed (default 30 min, so another scrobbler's submission and Multi-Scrobbler's forwarding can land). Maximum hold ≈ 24 h, then the candidate goes to review, never to auto-submit.
+4. **Server check** (§9.5), if configured.
+5. **Claim:** save the `Listen` with `claimedBy = me`, conditional on the record not existing (or being unchanged). Lost → mark `duplicate` locally. iCloud unavailable → stay held.
+6. Submit, flagged `reconstructed`/`estimated` as now. Push the final `state`.
+
+**Same play reconstructed on two devices:** the candidate UUID hashes (catalog ID, estimated start second) (`CatchUpPlanner.identity`), and both devices derive the start from the same synced `lastPlayedDate`, so they usually produce the **same** UUID and the claim decides. The start can differ by a second (whole-second rounding of `lastPlayedDate − duration`, durations from different APIs), so the claim must also treat "same catalog ID, start within a few seconds, already claimed" as lost. Test this with the fake store.
+
+### 9.5 Other scrobblers: the server check
+Optional setting: a ListenBrainz username to check against (read-only, public API, **no token**). Anything that reaches that account counts, whichever client sent it, so nothing here is specific to one setup.
+- **Fetch** the account's listens around the candidate: `[start − duration − slack, start + duration + slack]`, slack ≈ 60 s. (`GET /1/user/<name>/listens` takes `min_ts` *or* `max_ts`; page with one of them.) `ListenBrainzSubmitter.recentListens` already does this call.
+- **Covered** if a server listen matches by **ISRC**, or by **catalog ID** taken from an `https://music.apple.com/song/<id>` `origin_url`, or by MusicBrainz recording ID when both sides have one. **Never by title or artist**: the owner's transformer rewrites text (rule 2's spirit, and FINDINGS).
+- **One-to-one:** each server listen covers at most one candidate. Five counted repeats and two server listens leave three candidates.
+- **Canary (fail closed):** before trusting "not covered", confirm that this account's read path works: a Melodiniq listen submitted more than *H* ago is visible on the server (same ISRC and `listened_at`). If not (forwarding broken, server down, wrong username, rate-limited), every candidate stays held. A broken check must never turn into duplicates.
+- **No ISRC** on the candidate: not checkable, so it goes to review.
+- **No account configured:** a second setting, "Another app also scrobbles this account", sends every candidate to review instead of auto-submitting. Without either setting, catch-up behaves as built (opt-in, off by default).
+
+### 9.6 How safe this is, honestly
+- **Melodiniq vs Melodiniq:** strong. Shared listens and a conditional-save claim are deterministic. The residual case is a device offline for a long time with unsynced live listens; watermarks and the hold cover it.
+- **Melodiniq vs another scrobbler:** good on this setup, with conditions. It needs the other scrobbler's listen to reach ListenBrainz within the hold, to carry an ISRC (the owner's wrapper does: 1 of 1 checked), and the read path to work (the canary covers that).
+- **Which way it errs:** a wrong "covered" silently loses a real HomePod play; a wrong "not covered" creates a duplicate. The design leans towards losing over duplicating (exact IDs, one-to-one matching, fail closed, review instead of guessing), in line with "never present an estimate as exact".
+- **Not solvable here:** a play that nothing scrobbled and that did not raise a play count (a non-library song on a HomePod). Recently-played corroboration (not built) is the only signal for those.
+
+### 9.7 Order of work
+1. **Server check first, without CloudKit** (`Pipeline`, portable). It already makes single-device catch-up safe against the wrapper. Tests from recorded ListenBrainz JSON (scrub titles). Settings strings in `Localizable.strings` (rule 4).
+2. `ListenSyncStore`, `FakeSyncStore`, merge, hold and claim logic, with tests (including the "start off by one second" claim race).
+3. `CloudKitSyncStore`. Create the record types in the Development schema, then deploy to Production (**rule 9: disclose before doing it**; additive only). Mac round trip, then restore after a fresh install.
+4. iPhone on the same store; two-device verification (§5 step 5: races, Mac asleep for days, iPhone offline, force-quit).
+5. Then the owner decides whether catch-up becomes on by default.
+
+### 9.8 Open questions
+- *H* (minimum hold) and slack: measure Multi-Scrobbler → ListenBrainz forwarding delay over a few days.
+- Should the wrapper put `origin_url = https://music.apple.com/song/<id>` in its scrobbles? Optional; it adds the catalog ID as a second key and keeps it on the server.
+- Do Multi-Scrobbler or ListenBrainz drop an identical `(track, listened_at)`? (§7, still UNKNOWN.)
+- ListenBrainz rate limits for this read pattern (LIKELY fine at a few reads per catch-up run; respect its rate-limit headers).
+- Review UI for held candidates: what the owner sees and approves.

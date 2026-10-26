@@ -236,10 +236,10 @@ A **Mac App Store** build can't use the macOS helper (private-API workaround, ne
 - The tracker stays pure and clock-free (rule 6); platform differences belong in the source and the app shell, never in `Tracker`/`Pipeline`.
 - Disclose changes to the owner's accounts and devices (rule 9): new App IDs, capabilities, certificates, provisioning profiles.
 
-## 12. A Windows edition (contemplated 2026-10-25; nothing built, no decision taken)
-Labels as at the top of this file. **A research brief for a deep-dive agent is in [WINDOWS_RESEARCH_BRIEF.md](WINDOWS_RESEARCH_BRIEF.md).** The owner is considering Windows. The sections below say what carries over and what would stop it. Nothing here has been prototyped.
+## 12. A Windows edition (contemplated 2026-10-25; **dropped the same day, decision 30**)
+**Status: not being pursued.** The owner's Windows listening is scrobbled by their own Apple Music web-app wrapper; Melodiniq treats it as another scrobbler on the account (CROSS_DEVICE §9.5). Kept as a record of what was learned. Labels as at the top of this file. The research brief [WINDOWS_RESEARCH_BRIEF.md](WINDOWS_RESEARCH_BRIEF.md) is not to be run. The owner was considering Windows. The sections below say what carries over and what would stop it. Nothing here has been prototyped.
 
-**What carries over by design:** the seams are platform-neutral: `PlaybackSource`, `PlaybackEvent`, the pure `PlaybackTracker`, `TrackResolving`, `Submitter`, `HTTPTransport`, `UserTokenStore`, `RequestAuthorizer`, and (planned) the sync store protocol (CROSS_DEVICE.md, "PINNED"). A Windows edition would be a new source, a new shell and new implementations of those seams.
+**What carries over by design:** the seams are platform-neutral: `PlaybackSource`, `PlaybackEvent`, the pure `PlaybackTracker`, `TrackResolving`, `Submitter`, `HTTPTransport`, `UserTokenStore`, `RequestAuthorizer`, and (planned) the sync store protocol (CROSS_DEVICE.md §9.3). A Windows edition would be a new source, a new shell and new implementations of those seams.
 
 **Apple-only code inside the "portable" targets (a debt to pay before any non-Apple build; VERIFIED by grep 2026-10-25):**
 | Where | What | Windows replacement |

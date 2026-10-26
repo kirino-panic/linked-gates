@@ -1,5 +1,7 @@
 # Brief: is a Windows edition of Melodiniq feasible? (research task, written 2026-10-25)
 
+> **Withdrawn 2026-10-25: do not run this brief.** The owner decided against a Windows edition (DECISIONS 30). Kept for the record; its "PINNED" reference now means [CROSS_DEVICE.md](CROSS_DEVICE.md) §9.
+
 **For:** an agent starting cold. **Status:** nothing is built or decided. The owner is *contemplating* Windows and wants an evidence-based answer before committing. **Your job is research and small throwaway experiments, not a port.** Read [AGENTS.md](../AGENTS.md) first (hard rules), then [PORTABILITY.md](PORTABILITY.md) §12 (what is already known) and [CROSS_DEVICE.md](CROSS_DEVICE.md) ("PINNED" section and §4).
 
 ## 1. The product in one paragraph
