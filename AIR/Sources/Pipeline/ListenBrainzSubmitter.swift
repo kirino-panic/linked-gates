@@ -6,7 +6,8 @@ public struct ListenBrainzSubmitter: Submitter {
     public enum ConfigError: Error, Equatable { case notHTTPS(String), badURL(String), bothTimeBounds }
 
     public let baseURL: URL
-    private let token: String
+    /// Nil only for the public, read-only reader: it must never carry the user's token to a server the token wasn't made for.
+    private let token: String?
     private let transport: HTTPTransport
 
     /// The token is sent on every request, so plain http is refused unless the host is this machine or is named in
@@ -16,6 +17,13 @@ public struct ListenBrainzSubmitter: Submitter {
         let trusted = ["localhost", "127.0.0.1", "::1"].contains(host) || Set(allowHTTPHosts.map { $0.lowercased() }).contains(host)
         guard scheme == "https" || (scheme == "http" && trusted) else { throw ConfigError.notHTTPS(baseURL.absoluteString) }
         self.baseURL = baseURL; self.token = token; self.transport = transport
+    }
+
+    private init(publicBaseURL: URL, transport: HTTPTransport) { baseURL = publicBaseURL; token = nil; self.transport = transport }
+
+    /// Reads public listens from listenbrainz.org with no token at all (listens are public there).
+    public static func publicReader(transport: HTTPTransport = URLSession.shared) -> ListenBrainzSubmitter {
+        ListenBrainzSubmitter(publicBaseURL: URL(string: "https://api.listenbrainz.org")!, transport: transport)
     }
 
     /// Accepts `https://host`, `https://host/`, or `https://host/1`.
@@ -30,7 +38,7 @@ public struct ListenBrainzSubmitter: Submitter {
     private func request(_ name: String, method: String, body: Data? = nil) -> URLRequest {
         var r = URLRequest(url: endpoint(name), timeoutInterval: 30)
         r.httpMethod = method
-        r.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
+        if let token { r.setValue("Token \(token)", forHTTPHeaderField: "Authorization") }
         if let body { r.httpBody = body; r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         return r
     }
@@ -108,7 +116,7 @@ public extension ListenBrainzSubmitter {
         comps.queryItems = items
         var req = URLRequest(url: comps.url!, timeoutInterval: 30)
         req.httpMethod = "GET"
-        req.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
+        if let token { req.setValue("Token \(token)", forHTTPHeaderField: "Authorization") }
         let (data, resp) = try await sendRaw(req)
         switch resp.statusCode {
         case 200: return try Self.parseListens(data)

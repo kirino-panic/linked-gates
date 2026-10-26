@@ -79,7 +79,7 @@ struct PhoneHistoryView: View {
             let status = ListenStatus(r)
             switch filter {
             case .all: break
-            case .attention: if ![.failed, .notSubmitted].contains(status) { return false }
+            case .attention: if ![.failed, .notSubmitted, .held].contains(status) { return false }
             case .queued: if ![.waiting, .retrying].contains(status) { return false }
             }
             guard !search.isEmpty else { return true }
@@ -100,7 +100,7 @@ struct PhoneHistoryView: View {
                     ForEach(rows) { r in
                         VStack(alignment: .leading, spacing: 2) {
                             RecentRow(record: r, onRetry: { Task { await model.retry(r.id) } })
-                            if let outcome = r.outcome, ListenStatus(r) == .failed || ListenStatus(r) == .notSubmitted {
+                            if let outcome = r.outcome, [.failed, .notSubmitted, .held, .alreadyScrobbled].contains(ListenStatus(r)) {
                                 Text(outcome).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.bottom, 4)
                             }
                         }
@@ -128,7 +128,7 @@ struct PhoneSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                ScrobblingSection(settings: settings, showsCatchUp: true)
+                ScrobblingSection(settings: settings, showsCatchUp: true, accounts: accounts)
                 AppleMusicSection(accounts: accounts)
                 ServerSection(settings: settings, accounts: accounts)
             }

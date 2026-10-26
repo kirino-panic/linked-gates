@@ -16,6 +16,8 @@ public struct EngineConfiguration: Sendable {
     /// Catch-up from library play counts (docs/CROSS_DEVICE.md). Off unless `catchUp.enabled` and a provider is given; the iOS app supplies one.
     public var playCounts: PlayCountProviding?
     public var catchUp = CatchUpConfig()
+    /// Check catch-up listens against other scrobblers before sending them. Off unless the app turns it on.
+    public var otherScrobblers = OtherScrobblersConfig.off
 
     public init(supportDirectory: URL, submitUnmatched: Bool = true, isrc: ISRCLookup, library: LibraryProviding,
                 history: HistoryProviding?, submitter: Submitter, processInterval: TimeInterval = 5) {

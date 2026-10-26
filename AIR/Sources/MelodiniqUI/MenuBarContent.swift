@@ -75,6 +75,8 @@ struct RecentRow: View {
             Spacer(minLength: 8)
             if status == .failed, let onRetry {
                 Button(Str.commonRetry.text, action: onRetry).buttonStyle(.borderless).font(.caption)
+            } else if status == .held, let onRetry {
+                Button(Str.listenActionSendAnyway.text, action: onRetry).buttonStyle(.borderless).font(.caption)
             } else {
                 Text(Format.when(record)).font(.caption).foregroundStyle(.tertiary)
             }

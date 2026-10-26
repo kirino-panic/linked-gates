@@ -25,7 +25,8 @@ public actor MelodiniqEngine {
         guard pipeline == nil else { return }
         let store = try PipelineStore(path: configuration.supportDirectory.appendingPathComponent("pipeline.sqlite").path)
         let resolver = ListenResolver(isrc: configuration.isrc, library: configuration.library, history: configuration.history, store: store)
-        let pipeline = ScrobblePipeline(config: PipelineConfig(submitUnmatched: configuration.submitUnmatched), resolver: resolver,
+        let pipeline = ScrobblePipeline(config: PipelineConfig(submitUnmatched: configuration.submitUnmatched,
+                                                                     otherScrobblers: configuration.otherScrobblers), resolver: resolver,
                                         submitter: configuration.submitter, store: store)
         self.pipeline = pipeline
 

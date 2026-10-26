@@ -79,7 +79,8 @@ public final class AppCore {
     /// Settings that change how the engine is built restart it (debounced, so typing a URL doesn't restart per keystroke).
     private func watchSettings() {
         withObservationTracking {
-            _ = (settings.submitUnmatched, settings.listenBrainzURL, settings.allowPlainHTTP, settings.catchUpEnabled)
+            _ = (settings.submitUnmatched, settings.listenBrainzURL, settings.allowPlainHTTP, settings.catchUpEnabled,
+                 settings.checkOtherScrobblers, settings.otherScrobblersUser)
         } onChange: { [weak self] in
             Task { @MainActor in self?.scheduleRestart(); self?.watchSettings() }
         }
@@ -142,6 +143,26 @@ public final class AppCore {
         let p = h.split(separator: ".").compactMap { Int($0) }
         guard p.count == 4 else { return false }
         return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 169 && p[1] == 254)
+    }
+
+    /// The status line under "Improve compatibility with other scrobblers": can the account's listens be read, and whose are they.
+    public func testOtherScrobblers() async -> ServerCheck {
+        let submitter: Submitter = (try? makeSubmitter()) ?? NoServerSubmitter()
+        guard let account = SettingsConfiguration.otherScrobblersAccount(user: settings.otherScrobblersUser, submitter: submitter) else {
+            return ServerCheck(Str.appOtherScrobblersNeedsAccount.text, ok: false)
+        }
+        var name: String?
+        do {
+            guard let user = try await account.user() else { return ServerCheck(Str.appOtherScrobblersNoUser.text, ok: false) }
+            name = user
+            _ = try await account.reader.listens(user: user, maxTimestamp: Int(Date().timeIntervalSince1970), count: 1)
+            return ServerCheck(Str.appOtherScrobblersChecking.with(user), ok: true)
+        } catch SubmitError.rejected {
+            return ServerCheck(name.map { Str.appOtherScrobblersUnreadable.with($0) } ?? Str.appOtherScrobblersNoUser.text, ok: false)
+        } catch {
+            log.error("other-scrobblers check failed: \(String(reflecting: error), privacy: .public)")
+            return ServerCheck(Str.appServerUnreachable.with(error.localizedDescription), ok: false)
+        }
     }
 
     public func testServer() async -> ServerCheck {

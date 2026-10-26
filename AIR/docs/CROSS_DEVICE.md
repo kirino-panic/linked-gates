@@ -76,7 +76,7 @@ Catch-up signals:
 | A | Listen identity and server-visible marking (§1) | **done** (2026-10-08) |
 | B | iOS live source and iPhone app (§7, PORTABILITY) | **first version runs on the owner's iPhone**; open: keep-alive and distribution decision (PORTABILITY §7.2), iPad layout, provenance in history, MusicKit/ISRC on iOS via the raw `MusicDataRequest` path |
 | C | Catch-up (§2) | play-count catch-up **done, iPhone only, off by default**; not built: recently-played corroboration, held/review state, background scheduling |
-| D | CloudKit and dedup (§9) | feasibility **verified** (§8), design **done** (§9), **nothing built**; next step is §9.7 item 1 (server check) |
+| D | CloudKit and dedup (§9) | feasibility **verified** (§8), design **done** (§9); **server check built** (§9.5, 2026-10-25; installed on the owner's iPhone and the settings reviewed by the owner; no real catch-up run through it yet, and H not measured); next step is §9.7 item 2 (`ListenSyncStore`, merge, hold and claim) |
 | — | Turn catch-up on by default | owner decision after D (§9.7 item 5) |
 | — | Two-device verification | after D: races, Mac asleep for days, iPhone offline, force-quit |
 
@@ -175,14 +175,18 @@ Later, additive only: `ISRCCache` (catalog ID → ISRC), `MatchCache`. Library-i
 
 **Same play reconstructed on two devices:** the candidate UUID hashes (catalog ID, estimated start second) (`CatchUpPlanner.identity`), and both devices derive the start from the same synced `lastPlayedDate`, so they usually produce the **same** UUID and the claim decides. The start can differ by a second (whole-second rounding of `lastPlayedDate − duration`, durations from different APIs), so the claim must also treat "same catalog ID, start within a few seconds, already claimed" as lost. Test this with the fake store.
 
-### 9.5 Other scrobblers: the server check
-Optional setting: a ListenBrainz username to check against (read-only, public API, **no token**). Anything that reaches that account counts, whichever client sent it, so nothing here is specific to one setup.
-- **Fetch** the account's listens around the candidate: `[start − duration − slack, start + duration + slack]`, slack ≈ 60 s. (`GET /1/user/<name>/listens` takes `min_ts` *or* `max_ts`; page with one of them.) `ListenBrainzSubmitter.recentListens` already does this call.
-- **Covered** if a server listen matches by **ISRC**, or by **catalog ID** taken from an `https://music.apple.com/song/<id>` `origin_url`, or by MusicBrainz recording ID when both sides have one. **Never by title or artist**: the owner's transformer rewrites text (FINDINGS).
-- **One-to-one:** each server listen covers at most one candidate. Five counted repeats and two server listens leave three candidates.
-- **Canary (fail closed):** before trusting "not covered", confirm that this account's read path works: a Melodiniq listen submitted more than *H* ago is visible on the server (same ISRC and `listened_at`). If not (forwarding broken, server down, wrong username, rate-limited), every candidate stays held. A broken check must never turn into duplicates.
-- **No ISRC** on the candidate: not checkable, so it goes to review.
-- **No account configured:** a second setting, "Another app also scrobbles this account", sends every candidate to review instead of auto-submitting. Without either setting, catch-up behaves as built (opt-in, off by default).
+### 9.5 Other scrobblers: the server check (built 2026-10-25)
+One setting, **"Improve compatibility with other scrobblers"**, on by default, shown on the iPhone only while catch-up is on (decision 32). Read-only. Anything that reaches the account counts, whichever client sent it, so nothing here is specific to one setup. Code: `Pipeline/OtherScrobblers.swift`, tests in `OtherScrobblersTests.swift`.
+- **Which account:** the server's own, named by `GET /1/validate-token` with the server token (works as-is on listenbrainz.org). **Advanced → ListenBrainz username** overrides it for a server that only forwards to ListenBrainz (Multi-Scrobbler has no read endpoint); that account is read from `api.listenbrainz.org` with **no token**, so the server token never leaves its server. A status line under the setting says whose listens are read, or why they can't be.
+- **When:** only `reconstructed` listens, after they resolve, and not before *estimated end + H* (H = 30 min, **provisional**), so the other scrobbler's listen has time to arrive.
+- **Fetch** the account's listens in `[start − duration − slack, start + duration + slack]`, slack 60 s (`max_ts` = the upper bound, 100 listens, filtered locally).
+- **Covered** if a server listen matches by **ISRC**, or by **Apple catalog ID** (`apple_music_id`, or an `origin_url` on music.apple.com). **Never by title or artist**: the owner's transformer rewrites text (FINDINGS). MusicBrainz recording IDs are not used: our listens never carry one.
+- **Not another scrobbler:** this device's own submissions on the server are recognised by `listened_at` (±2 s) plus ISRC or catalog ID, because Multi-Scrobbler drops the `melodiniq_*` keys. The queue now records what each listen was sent with (`sent_isrc`, `sent_catalog_id`). Another Melodiniq device's listen does count, which already prevents some Melodiniq-vs-Melodiniq duplicates before CloudKit.
+- **One-to-one:** each server listen covers at most one candidate (`other_scrobbler_claims`). Five counted repeats and two server listens leave three candidates.
+- **Canary (fail closed):** "not covered" is believed only after the newest live listen this device sent more than H ago is visible on the account (same `listened_at` and ISRC or catalog ID); trusted for 10 minutes. No such listen yet, or not visible (forwarding broken, wrong account): the candidate **waits** and is retried with backoff. A broken check never turns into duplicates.
+- **No ISRC** on the candidate: a catalog-ID match still covers it; finding nothing proves nothing, so it is **held**.
+- **Held** (queue state `held`, shown as "Waiting for you" with **Send anyway**): no ISRC, no account to read, no username, or the server refuses the read (e.g. HTTP 404). Send anyway (`requeue`) skips the check for that listen. Held listens are looked at again whenever the engine restarts (a setting changed), so typing the username fixes them without a tap. A listen dropped as covered shows as "Already scrobbled"; Send anyway works there too.
+- **Setting off:** catch-up listens are sent as before, with no reads.
 
 ### 9.6 How safe this is, honestly
 - **Melodiniq vs Melodiniq:** strong. Shared listens and a conditional-save claim are deterministic. The residual case is a device offline for a long time with unsynced live listens; watermarks and the hold cover it.
@@ -191,7 +195,7 @@ Optional setting: a ListenBrainz username to check against (read-only, public AP
 - **Not solvable here:** a play that nothing scrobbled and that did not raise a play count (a non-library song on a HomePod). Recently-played corroboration (not built) is the only signal for those.
 
 ### 9.7 Order of work
-1. **Server check first, without CloudKit** (`Pipeline`, portable). It already makes single-device catch-up safe against the wrapper. Tests from recorded ListenBrainz JSON (scrub titles). Settings strings in `Localizable.strings` (rule 4).
+1. **Done 2026-10-25.** **Server check first, without CloudKit** (`Pipeline`, portable). It already makes single-device catch-up safe against the wrapper. Tests from recorded ListenBrainz JSON (scrub titles). Settings strings in `Localizable.strings` (rule 4).
 2. `ListenSyncStore`, `FakeSyncStore`, merge, hold and claim logic, with tests (including the "start off by one second" claim race).
 3. `CloudKitSyncStore`. Create the record types in the Development schema, then deploy to Production (**rule 9: disclose before doing it**; additive only). Mac round trip, then restore after a fresh install.
 4. iPhone on the same store; two-device verification (races, Mac asleep for days, iPhone offline, force-quit).
@@ -204,4 +208,4 @@ Optional setting: a ListenBrainz username to check against (read-only, public AP
 - Can the owner's server delete a listen (for "exact replaces estimate", §3)?
 - ListenBrainz rate limits for this read pattern (LIKELY fine at a few reads per catch-up run; respect its rate-limit headers).
 - Recently-played depth and latency (`melodiniq-probe --watch`), if recently-played corroboration is built.
-- Review UI for held candidates: what the owner sees and approves; default policy for uncorroborated candidates.
+- Review UI for held candidates: what the owner sees and approves; default policy for uncorroborated candidates. First version (2026-10-25): held rows show "Waiting for you" with Send anyway in History; no separate review screen.

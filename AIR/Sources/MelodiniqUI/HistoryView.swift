@@ -24,7 +24,7 @@ public struct HistoryView: View {
             let status = ListenStatus(r)
             switch filter {
             case .all: break
-            case .attention: if ![.failed, .notSubmitted].contains(status) { return false }
+            case .attention: if ![.failed, .notSubmitted, .held].contains(status) { return false }
             case .queued: if ![.waiting, .retrying].contains(status) { return false }
             }
             guard !search.isEmpty else { return true }
@@ -32,7 +32,7 @@ public struct HistoryView: View {
         }
     }
 
-    private var retryable: [ListenRecord] { rows.filter { selection.contains($0.id) && ["failed", "skipped"].contains($0.state) } }
+    private var retryable: [ListenRecord] { rows.filter { selection.contains($0.id) && ["failed", "skipped", "held"].contains($0.state) } }
 
     public var body: some View {
         table
@@ -76,7 +76,7 @@ public struct HistoryView: View {
         }
         .contextMenu(forSelectionType: ListenRecord.ID.self) { ids in
             let items = model.recent.filter { ids.contains($0.id) }
-            if items.contains(where: { ["failed", "skipped"].contains($0.state) }) {
+            if items.contains(where: { ["failed", "skipped", "held"].contains($0.state) }) {
                 Button(Str.historyMenuRetry.text) { Task { for r in items { await model.retry(r.id) } } }
             }
             if let t = items.first?.track, let id = t.catalogID {

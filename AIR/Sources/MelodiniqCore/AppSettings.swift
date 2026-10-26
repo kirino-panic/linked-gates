@@ -34,6 +34,12 @@ public final class AppSettings {
     public var finishedOnboarding: Bool { didSet { defaults.set(finishedOnboarding, forKey: "finishedOnboarding") } }
     /// Reconstruct plays made while the app could not watch (iPhone only; off by default, opt-in: docs/CROSS_DEVICE.md).
     public var catchUpEnabled: Bool { didSet { defaults.set(catchUpEnabled, forKey: "catchUpEnabled") } }
+    /// "Improve compatibility with other scrobblers": before a caught-up play is sent, check the account for the same play from another
+    /// scrobbler (docs/CROSS_DEVICE.md §9.5). On by default; it only affects catch-up.
+    public var checkOtherScrobblers: Bool { didSet { defaults.set(checkOtherScrobblers, forKey: "checkOtherScrobblers") } }
+    /// Advanced: a ListenBrainz username to check instead of the server's own account, for a server that forwards to ListenBrainz
+    /// (Multi-Scrobbler can't be read back). Empty: use the account behind the server token.
+    public var otherScrobblersUser: String { didSet { defaults.set(otherScrobblersUser, forKey: "otherScrobblersUser") } }
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -42,6 +48,8 @@ public final class AppSettings {
         allowPlainHTTP = defaults.bool(forKey: "allowPlainHTTP")
         finishedOnboarding = defaults.bool(forKey: "finishedOnboarding")
         catchUpEnabled = defaults.bool(forKey: "catchUpEnabled")
+        checkOtherScrobblers = defaults.object(forKey: "checkOtherScrobblers") as? Bool ?? true
+        otherScrobblersUser = defaults.string(forKey: "otherScrobblersUser") ?? ""
     }
 
     public var serverHost: String? { URL(string: listenBrainzURL.trimmingCharacters(in: .whitespaces))?.host }
@@ -95,6 +103,7 @@ public enum SettingsConfiguration {
         let (urlText, allowHTTP, unmatched, catchUp) = await MainActor.run {
             (settings.listenBrainzURL.trimmingCharacters(in: .whitespaces), settings.allowPlainHTTP, settings.submitUnmatched, settings.catchUpEnabled)
         }
+        let (checkOthers, othersUser) = await MainActor.run { (settings.checkOtherScrobblers, settings.otherScrobblersUser) }
         let storefront = await apple.storefront() ?? "us"
         let isrc = try ISRCResolver(authorizer: apple.authorizer, cachePath: supportDirectory.appendingPathComponent("isrc.sqlite").path,
                                     storefront: storefront, transport: apple.transport)
@@ -118,6 +127,19 @@ public enum SettingsConfiguration {
                                          history: history, submitter: submitter)
         config.playCounts = playCounts
         config.catchUp = CatchUpConfig(enabled: catchUp && playCounts != nil)
+        config.otherScrobblers = OtherScrobblersConfig(enabled: checkOthers, account: otherScrobblersAccount(user: othersUser, submitter: submitter))
         return config
+    }
+
+    /// Whose listens the other-scrobblers check reads. A typed username is read from listenbrainz.org with no token (listens are public
+    /// there, and the server token must not go to a host it wasn't made for); otherwise the server's own account, named by validate-token.
+    public static func otherScrobblersAccount(user: String, submitter: Submitter) -> ListenAccount? {
+        let typed = user.trimmingCharacters(in: .whitespaces)
+        if !typed.isEmpty { return ListenAccount(reader: ListenBrainzSubmitter.publicReader(), user: { typed }) }
+        guard let server = submitter as? ListenBrainzSubmitter else { return nil }
+        return ListenAccount(reader: server, user: {
+            if case let .valid(name) = try await server.validateToken() { return name }
+            return nil
+        })
     }
 }

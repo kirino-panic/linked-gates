@@ -47,4 +47,5 @@ final class PhoneController: AccountsActions {
     func connectAppleMusic() async -> String? { await core.connectAppleMusic() }
     func saveListenBrainzToken(_ token: String) async -> ServerCheck { await core.saveListenBrainzToken(token) }
     func testServer() async -> ServerCheck { await core.testServer() }
+    func testOtherScrobblers() async -> ServerCheck { await core.testOtherScrobblers() }
 }

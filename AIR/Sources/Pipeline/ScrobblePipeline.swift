@@ -32,6 +32,8 @@ public struct PendingListen: Equatable, Sendable {
     public var track: TrackInfo
     public var played: Double
     public var attempts: Int
+    /// The user chose "Send anyway" on a held listen: the other-scrobblers check no longer applies to it.
+    public var approved = false
 }
 
 public struct ProcessReport: Equatable, Sendable {
@@ -65,8 +67,10 @@ public struct PipelineConfig: Sendable {
     /// The user-facing toggle: submit listens whose ISRC can definitively not be found.
     public var submitUnmatched: Bool
     public var backoff: [TimeInterval]
-    public init(submitUnmatched: Bool = true, backoff: [TimeInterval] = [30, 120, 600, 3600]) {
-        self.submitUnmatched = submitUnmatched; self.backoff = backoff
+    /// Check reconstructed listens against what other scrobblers sent (OtherScrobblers.swift).
+    public var otherScrobblers: OtherScrobblersConfig
+    public init(submitUnmatched: Bool = true, backoff: [TimeInterval] = [30, 120, 600, 3600], otherScrobblers: OtherScrobblersConfig = .off) {
+        self.submitUnmatched = submitUnmatched; self.backoff = backoff; self.otherScrobblers = otherScrobblers
     }
 }
 
@@ -76,16 +80,19 @@ public actor ScrobblePipeline {
     /// A listen claimed for sending but never finished (crash) becomes eligible again after this long.
     public static let claimTimeout: TimeInterval = 300
 
-    private let config: PipelineConfig
+    let config: PipelineConfig
     private let resolver: TrackResolving
     private let submitter: Submitter
     private let db: SQLiteDB
     private let deviceID: String
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
     /// Set by a 429: the server asked us to back off, so nothing is submitted (for any listen) until then.
     private var pausedUntil: Date?
     private var processing = false
     private var rerunRequested = false
+    /// The other-scrobblers check: when a listen this device sent was last seen on the account, and the account name once known.
+    var canaryConfirmedAt: Date?
+    private var checkedUser: String?
 
     public init(config: PipelineConfig, resolver: TrackResolving, submitter: Submitter, store: PipelineStore,
                 now: @escaping @Sendable () -> Date = { Date() }) {
@@ -103,7 +110,10 @@ public actor ScrobblePipeline {
         // Listen identity (docs/CROSS_DEVICE.md §1). Added in place so a queue that predates it keeps every row.
         let have = Set(try db.rows("PRAGMA table_info(pending_listens)").compactMap { $0[1].string })
         for (column, ddl) in [("uuid", "TEXT"), ("origin_device", "TEXT"), ("provenance", "TEXT NOT NULL DEFAULT 'live'"),
-                              ("timing", "TEXT NOT NULL DEFAULT 'exact'"), ("timing_method", "TEXT")] where !have.contains(column) {
+                              ("timing", "TEXT NOT NULL DEFAULT 'exact'"), ("timing_method", "TEXT"),
+                              // What a listen was submitted with, so it can be recognised when it comes back from the server.
+                              ("sent_isrc", "TEXT"), ("sent_catalog_id", "TEXT"),
+                              ("approved", "INTEGER NOT NULL DEFAULT 0")] where !have.contains(column) {
             try db.run("ALTER TABLE pending_listens ADD COLUMN \(column) \(ddl)")
         }
         // Rows from before identity existed were all observed live by this install. The uuid is assigned once (WHERE uuid IS NULL), so a
@@ -113,6 +123,10 @@ public actor ScrobblePipeline {
             try db.run("UPDATE pending_listens SET uuid = ?, origin_device = ? WHERE id = ? AND uuid IS NULL", [.text(UUID().uuidString), .text(deviceID), .int(id)])
         }
         try db.run("CREATE UNIQUE INDEX IF NOT EXISTS pending_listens_uuid ON pending_listens (uuid)")
+        // Listens sent before `sent_isrc` existed recorded the ISRC only in their outcome text ("submitted with ISRC <isrc>", 20 characters).
+        try db.run("UPDATE pending_listens SET sent_isrc = substr(outcome, 21) WHERE sent_isrc IS NULL AND state = 'done' AND outcome LIKE 'submitted with ISRC %'")
+        // Server listens that already covered a reconstructed listen: each covers at most one.
+        try db.run("CREATE TABLE IF NOT EXISTS other_scrobbler_claims (server_key TEXT PRIMARY KEY, listen_id INTEGER NOT NULL, claimed REAL NOT NULL)")
         // The last play-count snapshot (catch-up baseline). One row; only the latest is ever needed.
         try db.run("CREATE TABLE IF NOT EXISTS catchup_snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), taken REAL NOT NULL, json TEXT NOT NULL)")
     }
@@ -180,27 +194,35 @@ public actor ScrobblePipeline {
 
     /// Make every waiting listen due now. Called when the engine (re)starts, e.g. right after the user added a server, so listens that were
     /// backing off don't wait out the rest of an hour-long delay.
+    /// Held listens are looked at again too: a restart usually means a setting changed (a username typed in), and one that still
+    /// cannot be checked is simply held again.
     public func retryPendingNow() throws {
-        try db.run("UPDATE pending_listens SET next_attempt = ?, attempts = 0 WHERE state = 'pending'", [.double(now().timeIntervalSince1970)])
+        try db.run("UPDATE pending_listens SET state = 'pending', next_attempt = ?, attempts = 0 WHERE state IN ('pending', 'held')", [.double(now().timeIntervalSince1970)])
     }
 
-    /// Put a `failed` or `skipped` listen back in the queue (e.g. the user fixed the server, or turned "submit unmatched" on).
+    /// Put a `failed`, `skipped` or `held` listen back in the queue (e.g. the user fixed the server, or turned "submit unmatched" on).
+    /// For a held listen, or one dropped as already scrobbled, this is the user's "Send anyway": it skips the other-scrobblers check.
     @discardableResult
     public func requeue(id: Int64) throws -> Bool {
-        try db.changes("UPDATE pending_listens SET state = 'pending', attempts = 0, next_attempt = ?, updated = ? WHERE id = ? AND state IN ('failed', 'skipped')",
+        try db.changes("""
+        UPDATE pending_listens SET state = 'pending', attempts = 0, next_attempt = ?, updated = ?,
+          approved = CASE WHEN state = 'held' OR outcome LIKE 'covered:%' THEN 1 ELSE approved END
+        WHERE id = ? AND state IN ('failed', 'skipped', 'held')
+        """,
                        [.double(now().timeIntervalSince1970), .double(now().timeIntervalSince1970), .int(id)]) == 1
     }
 
     func due() throws -> [PendingListen] {
         let t = now().timeIntervalSince1970
         return try db.rows("""
-                    SELECT id, listened_at, track_json, played, attempts, uuid, origin_device, provenance, timing, timing_method FROM pending_listens
+                    SELECT id, listened_at, track_json, played, attempts, uuid, origin_device, provenance, timing, timing_method, approved FROM pending_listens
                     WHERE (state = 'pending' AND next_attempt <= ?) OR (state = 'sending' AND updated < ?)
                     ORDER BY listened_at
                     """, [.double(t), .double(t - Self.claimTimeout)]).compactMap { r in
             guard let id = r[0].int64, let at = r[1].dbl, let j = r[2].string, let played = r[3].dbl, let att = r[4].int64,
                   let track = try? JSONDecoder().decode(TrackInfo.self, from: Data(j.utf8)) else { return nil }
-            return PendingListen(id: id, identity: Self.identity(r[5...9]), listenedAt: Date(timeIntervalSince1970: at), track: track, played: played, attempts: Int(att))
+            return PendingListen(id: id, identity: Self.identity(r[5...9]), listenedAt: Date(timeIntervalSince1970: at), track: track, played: played,
+                                 attempts: Int(att), approved: (r[10].int64 ?? 0) != 0)
         }
     }
 
@@ -225,10 +247,69 @@ public actor ScrobblePipeline {
                    [.text(state), .text(outcome), .double(now().timeIntervalSince1970), .int(id)])
     }
 
-    private func retry(_ p: PendingListen, reason: String, minimumWait: TimeInterval? = nil) throws {
+    private func finishSent(_ id: Int64, outcome: String, isrc: String?, catalogID: String?) throws {
+        try db.run("UPDATE pending_listens SET state = 'done', outcome = ?, sent_isrc = ?, sent_catalog_id = ?, updated = ? WHERE id = ?",
+                   [.text(outcome), isrc.map { .text($0) } ?? .null, catalogID.map { .text($0) } ?? .null, .double(now().timeIntervalSince1970), .int(id)])
+    }
+
+    /// `prefix` "retry: " is a failure being retried; "waiting: " is a listen that is fine but not ready to be sent (the UI tells them apart).
+    private func retry(_ p: PendingListen, reason: String, minimumWait: TimeInterval? = nil, prefix: String = "retry: ") throws {
         let wait = max(config.backoff[min(p.attempts, config.backoff.count - 1)], minimumWait ?? 0)
         try db.run("UPDATE pending_listens SET state = 'pending', attempts = attempts + 1, next_attempt = ?, outcome = ?, updated = ? WHERE id = ?",
-                   [.double(now().timeIntervalSince1970 + wait), .text("retry: " + reason), .double(now().timeIntervalSince1970), .int(p.id)])
+                   [.double(now().timeIntervalSince1970 + wait), .text(prefix + reason), .double(now().timeIntervalSince1970), .int(p.id)])
+    }
+
+    // MARK: other scrobblers (OtherScrobblers.swift)
+
+    func checkUser(_ account: ListenAccount) async throws -> String? {
+        if let checkedUser { return checkedUser }
+        checkedUser = try await account.user()
+        return checkedUser
+    }
+
+    /// This device's submitted listens with `listened_at` in `window`.
+    func sentListens(around window: ClosedRange<Int>) throws -> [SentListen] {
+        try db.rows("SELECT uuid, listened_at, sent_isrc, sent_catalog_id FROM pending_listens WHERE state = 'done' AND listened_at BETWEEN ? AND ?",
+                    [.double(Double(window.lowerBound - OtherScrobblerMatch.sameTime)), .double(Double(window.upperBound + OtherScrobblerMatch.sameTime))]).compactMap(Self.sent)
+    }
+
+    /// The newest live listen this device submitted before `date` that carries an ID: what the canary looks for on the server.
+    func canaryReference(sentBefore date: Date) throws -> SentListen? {
+        try db.rows("""
+        SELECT uuid, listened_at, sent_isrc, sent_catalog_id FROM pending_listens
+        WHERE state = 'done' AND provenance = 'live' AND updated < ? AND (sent_isrc IS NOT NULL OR sent_catalog_id IS NOT NULL)
+        ORDER BY listened_at DESC LIMIT 1
+        """, [.double(date.timeIntervalSince1970)]).first.flatMap(Self.sent)
+    }
+
+    private static func sent(_ r: [SQLValue]) -> SentListen? {
+        guard let u = r[0].string.flatMap(UUID.init(uuidString:)), let at = r[1].dbl else { return nil }
+        return SentListen(uuid: u, listenedAt: Int(at.rounded()), isrc: r[2].string, catalogID: r[3].string)
+    }
+
+    func claimedServerListens() throws -> Set<String> {
+        Set(try db.rows("SELECT server_key FROM other_scrobbler_claims").compactMap { $0[0].string })
+    }
+
+    func claimServerListen(_ key: String, for id: Int64) throws {
+        try db.run("INSERT OR IGNORE INTO other_scrobbler_claims (server_key, listen_id, claimed) VALUES (?, ?, ?)",
+                   [.text(key), .int(id), .double(now().timeIntervalSince1970)])
+    }
+
+    /// Runs the other-scrobblers check on a resolved listen. Returns the report when the listen must not be submitted now.
+    private func gate(_ p: PendingListen, isrc: String?, catalogID: String?) async throws -> ProcessReport? {
+        switch await otherScrobblerVerdict(p, isrc: isrc, catalogID: catalogID) {
+        case .submit: return nil
+        case let .covered(why):
+            try finish(p.id, state: "skipped", outcome: "covered: " + why)
+            return .init(id: p.id, title: p.track.title, outcome: "not submitted: \(why)")
+        case let .wait(why, until):
+            try retry(p, reason: why, minimumWait: until.map { $0.timeIntervalSince(now()) }, prefix: "waiting: ")
+            return .init(id: p.id, title: p.track.title, outcome: "waiting: \(why)")
+        case let .hold(why):
+            try finish(p.id, state: "held", outcome: "held: " + why)
+            return .init(id: p.id, title: p.track.title, outcome: "held for review: \(why)")
+        }
     }
 
     // MARK: work
@@ -261,13 +342,15 @@ public actor ScrobblePipeline {
             do {
                 switch r {
                 case let .resolved(cid, isrc):
+                    if let r = try await gate(p, isrc: isrc, catalogID: cid) { reports.append(r); continue }
                     try await submit(p, catalogID: cid, isrc: isrc)
-                    try finish(p.id, state: "done", outcome: "submitted with ISRC \(isrc)")
+                    try finishSent(p.id, outcome: "submitted with ISRC \(isrc)", isrc: isrc, catalogID: cid)
                     reports.append(.init(id: p.id, title: p.track.title, outcome: "submitted (ISRC \(isrc))"))
                 case let .unmatched(reason, cid):
                     if config.submitUnmatched {
+                        if let r = try await gate(p, isrc: nil, catalogID: cid ?? p.track.catalogID) { reports.append(r); continue }
                         try await submit(p, catalogID: cid, isrc: nil)
-                        try finish(p.id, state: "done", outcome: "submitted unmatched: \(reason.rawValue)")
+                        try finishSent(p.id, outcome: "submitted unmatched: \(reason.rawValue)", isrc: nil, catalogID: cid ?? p.track.catalogID)
                         reports.append(.init(id: p.id, title: p.track.title, outcome: "submitted WITHOUT ISRC (\(reason.rawValue))"))
                     } else {
                         try finish(p.id, state: "skipped", outcome: "unmatched: \(reason.rawValue)")

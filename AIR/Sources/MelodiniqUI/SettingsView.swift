@@ -31,6 +31,7 @@ public struct SettingsView: View {
 struct ScrobblingSection: View {
     @Bindable var settings: AppSettings
     let showsCatchUp: Bool
+    var accounts: (any AccountsActions)?
 
     var body: some View {
         Section {
@@ -47,11 +48,58 @@ struct ScrobblingSection: View {
                         Text(Str.settingsCatchUpDetail.text).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                // Only catch-up listens are checked, so the option exists only while catch-up is on.
+                if settings.catchUpEnabled {
+                    Toggle(isOn: $settings.checkOtherScrobblers) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Str.settingsOtherScrobblersTitle.text)
+                            Text(Str.settingsOtherScrobblersDetail.text).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if settings.checkOtherScrobblers {
+                        if let accounts { OtherScrobblersStatus(settings: settings, accounts: accounts) }
+                        DisclosureGroup(Str.settingsOtherScrobblersAdvanced.text) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                TextField(Str.settingsOtherScrobblersUsername.text, text: $settings.otherScrobblersUser)
+                                    .autocorrectionDisabled()
+                                    #if os(iOS)
+                                    .textInputAutocapitalization(.never)
+                                    #endif
+                                Text(Str.settingsOtherScrobblersUsernameDetail.text).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
             }
         } header: {
             Text(Str.settingsSectionScrobbling.text)
         } footer: {
             if showsCatchUp { Text(Str.settingsCatchUpFooter.text).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// Whose listens the check reads, or why it can't. Re-run when the server or the typed username changes (after a pause, not per keystroke).
+struct OtherScrobblersStatus: View {
+    let settings: AppSettings
+    let accounts: any AccountsActions
+    @State private var result: ServerCheck?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let result {
+                Image(systemName: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(result.ok ? .green : .orange)
+                Text(result.message).font(.caption).foregroundStyle(.secondary)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .task(id: "\(settings.listenBrainzURL)|\(settings.otherScrobblersUser)") {
+            result = nil
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            let r = await accounts.testOtherScrobblers()
+            if !Task.isCancelled { result = r }
         }
     }
 }

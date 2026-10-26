@@ -14,6 +14,9 @@ public enum Str: String, CaseIterable, Sendable {
     case listenStatusRetrying = "listen.status.retrying"
     case listenStatusFailed = "listen.status.failed"
     case listenStatusNotSubmitted = "listen.status.notSubmitted"
+    case listenStatusHeld = "listen.status.held"
+    case listenStatusAlreadyScrobbled = "listen.status.alreadyScrobbled"
+    case listenActionSendAnyway = "listen.action.sendAnyway"
     // Now-playing card. %1$@ is a time such as 1:52; %1$d is a number
     case nowplayingPaused = "nowplaying.paused"
     case nowplayingScrobbled = "nowplaying.scrobbled"
@@ -122,6 +125,16 @@ public enum Str: String, CaseIterable, Sendable {
     case settingsCatchUpTitle = "settings.catchUp.title"
     case settingsCatchUpDetail = "settings.catchUp.detail"
     case settingsCatchUpFooter = "settings.catchUp.footer"
+    // Other-scrobblers check (iPhone, under catch-up). %1$@ is a ListenBrainz username
+    case settingsOtherScrobblersTitle = "settings.otherScrobblers.title"
+    case settingsOtherScrobblersDetail = "settings.otherScrobblers.detail"
+    case settingsOtherScrobblersAdvanced = "settings.otherScrobblers.advanced"
+    case settingsOtherScrobblersUsername = "settings.otherScrobblers.username"
+    case settingsOtherScrobblersUsernameDetail = "settings.otherScrobblers.usernameDetail"
+    case appOtherScrobblersChecking = "app.otherScrobblers.checking"
+    case appOtherScrobblersNoUser = "app.otherScrobblers.noUser"
+    case appOtherScrobblersUnreadable = "app.otherScrobblers.unreadable"
+    case appOtherScrobblersNeedsAccount = "app.otherScrobblers.needsAccount"
     case sourceCouldNotStart = "source.couldNotStart"
     case sourceExited = "source.exited"
 }

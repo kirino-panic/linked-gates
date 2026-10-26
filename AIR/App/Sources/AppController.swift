@@ -198,4 +198,5 @@ final class AppController: AccountsActions {
     func connectAppleMusic() async -> String? { await core.connectAppleMusic(beforeSheet: { [weak self] in self?.bringToFront() }) }
     func saveListenBrainzToken(_ token: String) async -> ServerCheck { await core.saveListenBrainzToken(token) }
     func testServer() async -> ServerCheck { await core.testServer() }
+    func testOtherScrobblers() async -> ServerCheck { await core.testOtherScrobblers() }
 }

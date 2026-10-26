@@ -28,6 +28,9 @@
 "listen.status.retrying" = "Will retry";
 "listen.status.failed" = "Failed";
 "listen.status.notSubmitted" = "Not submitted";
+"listen.status.held" = "Waiting for you";
+"listen.status.alreadyScrobbled" = "Already scrobbled";
+"listen.action.sendAnyway" = "Send anyway";
 
 /* ---- Now-playing card. %1$@ is a time such as 1:52; %1$d is a number ---- */
 "nowplaying.paused" = "Paused";
@@ -145,3 +148,14 @@
 "settings.catchUp.title" = "Catch up on missed plays";
 "settings.catchUp.detail" = "When Melodiniq couldn’t watch, add the plays it can work out from your library’s play counts. Their times are estimates, and your server is told so.";
 "settings.catchUp.footer" = "Melodiniq only sees what plays while it’s open. This covers songs in your library; streamed songs that aren’t in it can’t be caught up.";
+
+/* ---- Other scrobblers (iPhone, under catch-up). %1$@ is a ListenBrainz username ---- */
+"settings.otherScrobblers.title" = "Improve compatibility with other scrobblers";
+"settings.otherScrobblers.detail" = "Before adding a caught-up play, check your ListenBrainz listens in case another app already scrobbled it. Plays that can’t be checked wait for you.";
+"settings.otherScrobblers.advanced" = "Advanced";
+"settings.otherScrobblers.username" = "ListenBrainz username";
+"settings.otherScrobblers.usernameDetail" = "Only needed if your server passes scrobbles on to ListenBrainz instead of being ListenBrainz. Leave it empty to use your server’s account.";
+"app.otherScrobblers.checking" = "Checking against %1$@.";
+"app.otherScrobblers.noUser" = "Couldn’t tell which ListenBrainz account to check. Enter your username under Advanced.";
+"app.otherScrobblers.unreadable" = "Can’t read the listens of %1$@ from this server. Enter your ListenBrainz username under Advanced.";
+"app.otherScrobblers.needsAccount" = "Add a server, or enter your ListenBrainz username under Advanced.";
