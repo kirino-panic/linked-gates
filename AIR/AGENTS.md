@@ -14,12 +14,12 @@ what the track is** (catalog ID, ISRC). Nothing from the API decides whether a l
 real `listened_at`, so outages and slow lookups lose nothing.
 
 ## Built, and still planned (cross-device)
-**Built and tested on the Mac (not yet running in the app):**
-- **Listen identity:** every queued listen has a `uuid`, origin device, provenance (`live`/`reconstructed`) and timing (`exact`/`estimated`); submitted listens carry `melodiniq_*` keys in `additional_info`.
-- **Catch-up core** (`Pipeline/CatchUp.swift`): play-count diffs become flagged `reconstructed`/`estimated` listens. **Not wired into the engine or any app, and off by default.**
-- **iOS live source:** `SystemPlayerNormalizer` (in `Tracker`, tested on real device sessions), `SystemPlayerSource` and `MediaLibraryPlayCounts` (iOS only; compiled, **not yet run integrated on a device**; foreground only). `Tools/IOSPlaybackSpike` is the throwaway device logger (`scripts/spike-ios.sh`).
+The full status table and order of work is [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §5. In short:
+- **Listen identity (built, in both apps):** every queued listen has a `uuid`, origin device, provenance (`live`/`reconstructed`) and timing (`exact`/`estimated`); submitted listens carry `melodiniq_*` keys in `additional_info`.
+- **iPhone app (built, development build on the owner's iPhone):** target `MelodiniqPhone` (`App/iOS`), `SystemPlayerSource` + `SystemPlayerNormalizer` (tested on real device sessions), foreground only. Shared controller logic is `AppCore`.
+- **Catch-up (built, iPhone only, off by default):** `Pipeline/CatchUp.swift` turns play-count diffs into flagged `reconstructed`/`estimated` listens; the engine runs it when the setting is on and a provider exists (`MediaLibraryPlayCounts`, iOS only; the Mac has none).
 
-**Still planned:** **CloudKit sync (committed 2026-10-25; design in [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §9, read it before touching sync or catch-up)**, the optional ListenBrainz check that detects other scrobblers on the same account (§9.5; decision 31), wiring catch-up on by default (blocked on both), the background keep-alive decision. **No Windows edition** (decision 30). Keep CloudKit types inside the CloudKit store implementation (the `ListenSyncStore` protocol is what makes the merge logic testable). Dedup matches on IDs and time (ISRC, catalog ID), **never on title/artist**: transformers downstream rewrite text.
+**Still planned:** **CloudKit sync (committed 2026-10-25; design in [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §9, read it before touching sync or catch-up)**, the optional ListenBrainz check that detects other scrobblers on the same account (§9.5, decision 31; first in the order), catch-up on by default (blocked on both), the iOS keep-alive/distribution decision. **No Windows edition** (decision 30). Keep CloudKit types inside the CloudKit store implementation (the `ListenSyncStore` protocol is what makes the merge logic testable). Dedup matches on IDs and time (ISRC, catalog ID), **never on title/artist**: transformers downstream rewrite text.
 Read [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) and [docs/PORTABILITY.md](docs/PORTABILITY.md) before changing the queue schema, `ListenRecord`, or `PlaybackEvent`.
 
 Two rules that follow from the evidence (FINDINGS.md):
@@ -50,20 +50,21 @@ Two rules that follow from the evidence (FINDINGS.md):
 ## Repo map (SwiftPM targets, `Sources/<name>`)
 | Target | Role | Platforms |
 |---|---|---|
-| `Tracker` | `TrackInfo`, `PlaybackEvent`, `AdapterNormalizer` (adapter JSON → events), `PlaybackTracker` (events → `playingNow` / `listen`), `ScrobbleEngine` (normalizer+tracker, used by replay), `LogReplay`, `ListenBrainzPayload` | portable |
+| `Tracker` | `TrackInfo`, `PlaybackEvent`, `AdapterNormalizer` (adapter JSON → events), `PlaybackTracker` (events → `playingNow` / `listen`), `SystemPlayerNormalizer` + `PlayerSnapshotLog` (iOS snapshots → events, recorder format), `ScrobbleEngine` (normalizer+tracker, used by replay), `LogReplay`, `ListenBrainzPayload` | portable |
 | `ISRCResolver` | `ISRCResolver` (catalog ID → ISRC, SQLite cache), `RequestAuthorizer` (`JWTAuthorizer` / `NativeAuthorizer`), `DeveloperTokenGenerator` (CLI), `HTTPTransport` | portable |
 | `MusicUser` | `AppleMusicUserAPI` (`/v1/me/...`, paging, retry), `LibraryIndex`, Keychain token stores, web sign-in server (CLI) | portable |
 | `MusicKitBridge` | `MusicKitTransport` (an `HTTPTransport` over `MusicDataRequest`), `NativeAppleMusic` | Apple platforms |
-| `Pipeline` | persistent queue (SQLite) with listen identity, `ListenResolver`, `MatchCache`, `ScrobblePipeline`, `CatchUp` (play-count diffs → flagged reconstructed listens; not wired in yet), `ListenBrainzSubmitter`, providers | portable |
+| `Pipeline` | persistent queue (SQLite) with listen identity, `ListenResolver`, `MatchCache`, `ScrobblePipeline`, `CatchUp` (play-count diffs → flagged reconstructed listens), `ListenBrainzSubmitter` (also `recentListens` for read-back), providers | portable |
 | `MelodiniqStrings` | `Strings`, `Str`, override-file logic | portable |
-| `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
+| `MelodiniqCore` | `PlaybackSource` protocol, `MelodiniqEngine` (actor), `EngineModel` (`@Observable`), `AppCore` (shared app controller), `AppSettings`, `SettingsConfiguration`, `EnvironmentConfiguration` | portable |
 | `AdapterSource` | the macOS `PlaybackSource`: runs the helper process, heartbeat, restart | macOS only |
 | `SystemPlayerSource` | the iOS `PlaybackSource` + `MediaLibraryPlayCounts`: reads the system Music player into `PlayerSnapshot`s for `SystemPlayerNormalizer` (in `Tracker`); foreground only | iOS only |
-| `MelodiniqUI` | SwiftUI screens (popover, history, settings, onboarding), preview data | portable |
+| `MelodiniqUI` | SwiftUI screens (Mac popover, history, settings, onboarding; iPhone tabs in `PhoneScreens.swift`), preview data | portable |
 | executables | `melodiniq-live` (CLI driver), `melodiniq-auth`, `melodiniq-probe`, `resolve-isrc`, `dry-run`, `ui-preview` (screen renders), `spike-logger` (evidence logger) | macOS |
 
-The Xcode app lives in `App/` (generated from `App/project.yml` with XcodeGen; the `.xcodeproj` is not committed). It is a thin shell: `AppController` wires
-settings/Keychain/engine and implements `AccountsActions`; everything else is in the package.
+The Xcode project lives in `App/` (generated from `App/project.yml` with XcodeGen; the `.xcodeproj` is not committed) with two thin shells: `Melodiniq` (macOS, `App/Sources`,
+`AppController`) and `MelodiniqPhone` (iPhone, `App/iOS`, `PhoneController`). Both wrap `AppCore`, which wires settings/Keychain/engine and implements `AccountsActions`.
+`Tools/` holds throwaway probes whose questions are answered (`CloudKitProbe`, `IOSPlaybackSpike`); keep them for re-checks, don't build on them.
 
 ## Commands
 ```bash

@@ -1,5 +1,7 @@
 # Findings (macOS 27.0 / 26A428)
 
+> **A chronological log.** Entries are kept as written, so a later entry can overturn an earlier one; the current state lives in [docs/](docs/) (status and roadmap: [docs/CROSS_DEVICE.md](docs/CROSS_DEVICE.md) §5). Section numbers cited in older entries may have moved.
+>
 > **"The brief"** in this log means the original task brief that started the project (an exploration spike with three hard requirements: exact ISRCs, real-time play-time tracking, correct repeat handling). It was removed from the tree; it is preserved in git history: `git show 76a0612:BRIEF.md`.
 
 ## Environment
@@ -518,7 +520,7 @@ History was linear (my commit then the other agent's); the work to reconcile was
   - On outgoing scrobbles to other clients, `playToListenPayload` builds `additional_info` from a fixed set (`media_player`, `origin_url`, `isrc`, `tracknumber`, `artist_mbids`, `duration`, `submission_client`...). Custom keys are NOT forwarded.
   - Multi-Scrobbler reads `isrc`, `duration`/`duration_ms`, `duration_played`, `music_service(_name)`, `submission_client` on ingest.
   - Its own duplicate/matching rules were not read. UNKNOWN.
-- **Consequence:** server-side marking is feasible only as a hint stored in Multi-Scrobbler; the "dedup against the server" idea in CROSS_DEVICE §6.2 is impossible on this endpoint.
+- **Consequence:** server-side marking is feasible only as a hint stored in Multi-Scrobbler; the "dedup against the server" idea is impossible on this endpoint. *(Later overturned: a ListenBrainz account downstream of Multi-Scrobbler can be read; see "ListenBrainz read-back through Multi-Scrobbler".)*
 
 ## iOS device spike, first run (2026-10-07): VERIFIED on an iPhone 17 Pro Max, iOS 27.0
 Throwaway logger `Tools/IOSPlaybackSpike` (`scripts/spike-ios.sh`, logs pulled to the git-ignored `logs/ios-spike/`). It records the system player

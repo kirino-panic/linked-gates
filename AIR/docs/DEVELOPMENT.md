@@ -25,6 +25,11 @@ swift build && swift test           # everything should pass
 5. First run: *Connect Apple Music* (macOS shows an Allow sheet), then the server URL and token. Plain-http servers need the per-host toggle; a server on the local
    network (192.168.x, 10.x, `.local`) additionally needs macOS **Local Network** access (an Allow prompt on first connection).
 `scripts/probe-musickit.sh` rebuilds and runs the signed app's self-check (authorization, a MusicKit catalog lookup, library, history, the bundled helper) and prints a verdict.
+The build phase copies `build/adapter` into `Melodiniq.app/Contents/Resources/adapter` and signs it with the app's identity.
+
+**The iPhone app** (`MelodiniqPhone`, same App ID and `Local.xcconfig`): connect the iPhone (registered with the team), then `scripts/ios-app.sh`
+(generates the project, builds, installs, launches). `scripts/ios-app.sh record` launches it with `-recordSessions YES`, so it writes `PlayerSnapshot`
+sessions; `scripts/ios-app.sh pull` copies them off the device. No simulator runtimes are installed on this Mac: check iOS UI on the device.
 
 ## Day to day
 | Task | How |
@@ -39,6 +44,8 @@ swift build && swift test           # everything should pass
 | Look up ISRCs | `swift run resolve-isrc <catalogID>...` or `--from-log <file>` |
 | Probe the user's library/history | `swift run melodiniq-probe --index` / `--match-log <file>` / `--watch` |
 | Diagnose Keychain trust across rebuilds | `Melodiniq --probe-keychain [--cleanup]` (creates/reads/deletes a throwaway item) |
+| Try wording without rebuilding | copy `Localizable.strings` to `~/Library/Application Support/melodiniq/` and edit the copy (see "Strings") |
+| Re-check CloudKit under a signing flavour | `scripts/probe-cloudkit.sh dev\|devid` (throwaway `Tools/CloudKitProbe`; `NOTARIZE=1` to notarize) |
 
 ### CLI environment
 `MELODINIQ_AM_KEY_PATH` / `_KEY_ID` / `_TEAM_ID` (MusicKit `.p8`; `APPLE_MUSIC_*` is accepted as a fallback), `_STOREFRONT`, `_CACHE_PATH`, `MELODINIQ_AM_USER_TOKEN`
@@ -47,8 +54,8 @@ swift build && swift test           # everything should pass
 `listenbrainz`, `listenbrainz-logout`. The CLI's Keychain items are `com.melodiniq.*`; the app's are namespaced by its bundle ID.
 
 ## Tests and fixtures
-- Replay tests drive the real tracker with **recorded adapter sessions** (`Tests/TrackerTests/Fixtures/NN-*.jsonl`, one per scenario in [FINDINGS.md](../FINDINGS.md)).
-  To add one: record with `spike-logger`/`melodiniq-live`, copy the file into `Fixtures/`, assert on `LogReplay` results.
+- Replay tests drive the real tracker with **recorded sessions**: adapter logs (`Tests/TrackerTests/Fixtures/NN-*.jsonl`, one per scenario in [FINDINGS.md](../FINDINGS.md)) and iPhone
+  `PlayerSnapshot` logs (`ios-*.jsonl`). To add one: record with `spike-logger`/`melodiniq-live` (Mac) or `scripts/ios-app.sh record` (iPhone), copy the file into `Fixtures/`, assert on the replay results.
 - Time-dependent code takes injected clocks/`now` closures; pipeline tests use fakes (`FakeISRC`, `FakeLibrary`, `FakeSubmitter`) and in-memory SQLite.
 - Tests that touch the real Keychain use unique service names, clean up, and `XCTSkip` if the Keychain is unavailable.
 - Anything that needs MusicKit, Local Network, a signed identity or notarization can't run in `swift test`; use the probes on a signed build.

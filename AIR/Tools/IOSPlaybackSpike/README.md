@@ -1,6 +1,6 @@
 # iOS playback spike (throwaway)
 
-Answers the device questions in `docs/CROSS_DEVICE.md` §5 step 0 and `docs/PORTABILITY.md` §9 step 2. It logs what the **system Music player**
+Answered the iOS device questions (results: FINDINGS.md "iOS device spike" and the runs after it; summary in `docs/PORTABILITY.md` §2 and §7). Kept for re-checks; new device recordings should use the real app (`scripts/ios-app.sh record`). It logs what the **system Music player**
 reports (now-playing item, state, position, repeat mode, app lifecycle) to `Documents/spike-<time>.jsonl`, one JSON object per line, plus a
 1 s heartbeat so suspension shows up as a gap. It does not scrobble, call any server or read any secret.
 

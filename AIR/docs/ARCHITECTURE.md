@@ -6,16 +6,18 @@ Music.app
   │  MediaRemote, reached through Apple's signed /usr/bin/perl loading our helper framework (private-API workaround; macOS direct-download edition only)
   ▼
 AdapterSource  ── JSON lines ──▶ AdapterNormalizer ──▶ PlaybackEvent stream        (+ a 1 s heartbeat `.position`, owned by the source)
+(iPhone: SystemPlayerSource ── PlayerSnapshot ──▶ SystemPlayerNormalizer ──▶ the same PlaybackEvent stream)
                                                           │
 MelodiniqEngine (actor)                                   ▼
    PlaybackTracker (pure) ──▶ TrackerOutput: playingNow(track) | listen(track, startedAt, playedSeconds)
         │ playingNow ─▶ ScrobblePipeline.playingNow   (real time, best effort, never queued)
         │ listen ─────▶ ScrobblePipeline.enqueue ─▶ SQLite queue ─▶ processDue loop ─▶ ListenResolver ─▶ Submitter ─▶ ListenBrainz-compatible server
+   catch-up (optional, iPhone): play-count diffs ─▶ reconstructed listens ─▶ the same queue
         ▼
    EngineEvent stream ─▶ EngineModel (@MainActor @Observable) ─▶ SwiftUI (popover, history, settings, onboarding)
 ```
-A different edition replaces only the top box: another `PlaybackSource` (public-API scripting for a Mac App Store build, MusicKit player state for iOS).
-Everything below `PlaybackEvent` is shared.
+An edition replaces only the top box with another `PlaybackSource` (the iPhone app uses `SystemPlayerSource`; a Mac App Store build would need a public-API one).
+Everything below `PlaybackEvent` is shared. The iOS normalizer and catch-up are described in [CROSS_DEVICE.md](CROSS_DEVICE.md) §2 and §7.
 
 ## Playback events (`Tracker/Models.swift`)
 `trackChanged(TrackInfo, at, position, rate, cause)` · `trackUpdated(TrackInfo)` · `position(at, position, rate)` · `rateChanged(at, position, rate)` · `seek(at, from, to)`.
@@ -43,6 +45,7 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
 - A seek, including back to 0:00, **never** starts a new listen. A repeat (loop cause, or the fallback rule) starts a new instance with its own `listened_at`.
 
 ## Pipeline (`Pipeline`)
+- **Listen identity:** every row has a `uuid`, origin device, provenance (`live`/`reconstructed`) and timing (`exact`/`estimated`); submitted listens carry `melodiniq_*` keys in `additional_info` ([CROSS_DEVICE.md](CROSS_DEVICE.md) §1).
 - **Queue** (`pending_listens` in `pipeline.sqlite`): states `pending → sending → done | skipped | failed`. A listen is claimed with a compare-and-set
   (`state='sending'`) before it is sent; claims expire after 5 minutes (crash recovery). `processDue()` allows **one pass at a time per process** (actor reentrancy at
   every `await` once produced duplicate scrobbles) and re-runs if called mid-pass.
@@ -65,16 +68,16 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
   MusicKit App Service on the identifier and the `NSAppleMusicUsageDescription` Info.plist string.
 
 ## Settings, secrets, state on disk
-- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `finishedOnboarding`. `Secrets`: only the server token (Keychain, app-namespaced).
+- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `catchUpEnabled` (off by default), `finishedOnboarding`. `Secrets`: only the server token (Keychain, app-namespaced).
 - `SettingsConfiguration.make` builds an `EngineConfiguration` from settings + Keychain (the CLI builds the same from env via `EnvironmentConfiguration`).
 - `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), `isrc.sqlite`, and an optional `Localizable.strings` override.
 
 ## UI layering
 `MelodiniqUI` views take an `EngineModel` and an `AccountsActions` (implemented by the app, mocked by `MockAccounts`), so they render from sample data
-(`PreviewData`) and are portable. `AppController` (app target) owns the engine, restarts it (debounced) when settings change, and implements the actions.
+(`PreviewData`) and are portable. `AppCore` (`MelodiniqCore`) owns the engine, restarts it (debounced) when settings change, and implements the actions; the Mac `AppController` and the iPhone `PhoneController` add only platform pieces (menu bar, launch at login, the probe flags; the iOS source and play-count provider).
 
-## Distribution constraints (decided, partly verified)
-- **Direct download (Developer ID):** works, including MusicKit tokens and the helper (verified). Notarization is scripted (`scripts/release.sh`).
+## Distribution
+- **Direct download (Developer ID):** the first shipping target (decision 12). Verified end to end: MusicKit tokens, the bundled helper, notarization and stapling (`scripts/release.sh`).
 - **Mac App Store:** the perl-loaded helper is a private-API workaround and needs a non-sandboxed app, so a store build needs a different `PlaybackSource` built on public APIs
   (expected to be less accurate: no loop counter). Unbuilt.
-- **iOS:** all portable targets cross-compile for iOS; it needs its own `PlaybackSource`. No public API delivers Music.app track changes to a suspended app, so exact live capture works only while the process is alive; the design (live capture, flagged catch-up, optional keep-alive) and its open questions are in [PORTABILITY.md §7](PORTABILITY.md) and [CROSS_DEVICE.md](CROSS_DEVICE.md). Unbuilt.
+- **iOS:** the iPhone app (`MelodiniqPhone`) runs as a development build on the owner's iPhone. No public API delivers Music.app track changes to a suspended app, so exact live capture works only while the process is alive; the rest is flagged catch-up. How it is distributed (and whether it may keep itself alive) is an open owner decision ([PORTABILITY.md §7.2](PORTABILITY.md)).

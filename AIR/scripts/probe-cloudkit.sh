@@ -1,5 +1,5 @@
 #!/bin/zsh
-# CloudKit feasibility probe (docs/CROSS_DEVICE.md §4/§7). Builds Tools/CloudKitProbe, runs it OUTSIDE Xcode, prints the verdict.
+# CloudKit feasibility probe (docs/CROSS_DEVICE.md §8). Builds Tools/CloudKitProbe, runs it OUTSIDE Xcode, prints the verdict.
 #   scripts/probe-cloudkit.sh dev    development-signed build (checks the portal setup works at all)
 #   scripts/probe-cloudkit.sh devid  Developer ID export (the real question); NOTARIZE=1 also notarizes + staples first
 # Needs the throwaway App ID + container from Tools/CloudKitProbe/README.md.
