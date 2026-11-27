@@ -7,8 +7,10 @@ import Tracker
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 private func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
-private func item(id: String = "1625679281", lib: String? = "L1", title: String = "Song H", duration: Double? = 35, count: Int, lastPlayed: Date?) -> PlayCountItem {
-    PlayCountItem(catalogID: id, libraryID: lib, title: title, artist: "Artist C", album: "Album", durationSeconds: duration, playCount: count, lastPlayed: lastPlayed)
+private func item(id: String = "1625679281", lib: String? = "L1", title: String = "Song H", duration: Double? = 35, count: Int, lastPlayed: Date?,
+                  added: Date? = nil) -> PlayCountItem {
+    PlayCountItem(catalogID: id, libraryID: lib, title: title, artist: "Artist C", album: "Album", durationSeconds: duration, playCount: count, lastPlayed: lastPlayed,
+                  dateAdded: added)
 }
 private func snap(_ takenAt: TimeInterval, _ items: PlayCountItem...) -> PlayCountSnapshot { PlayCountSnapshot(takenAt: at(takenAt), items: items) }
 private func live(_ id: String = "1625679281", start: TimeInterval) -> LiveListenFact {
@@ -92,10 +94,35 @@ final class CatchUpPlannerTests: XCTestCase {
         XCTAssertTrue(plan.candidates.isEmpty)
     }
 
-    func testItemsNewToTheLibrarySinceTheBaselineAreIgnored() {
+    func testItemsMissingFromTheBaselineWithoutARecentAddDateAreIgnored() {
+        // Not in the baseline, and not added since: its old count is unknown, so its rise cannot be told apart from history.
+        for added in [nil, at(-100_000)] {
+            let plan = CatchUpPlanner.plan(previous: snap(0, item(id: "1", count: 1, lastPlayed: at(-5))),
+                                           current: snap(1000, item(id: "1", count: 1, lastPlayed: at(-5)),
+                                                         item(id: "2", lib: "L2", count: 3, lastPlayed: at(900), added: added)), live: [])
+            XCTAssertTrue(plan.candidates.isEmpty)
+        }
+    }
+
+    /// The owner's device, 2026-10-26: "Song J" (255.293 s) was added to the library part-way through a play made with the app
+    /// closed. The baseline (taken just after 00:23) did not have it; at 08:16 it had count 1, last played 03:04:29.6. Catch-up ignored it as
+    /// "new to the library". Added after the baseline means its count was 0 then, so the whole count happened in this window.
+    func testASongAddedToTheLibraryDuringThePlayIsRecovered() {
+        let dur = 255.293
+        let plan = CatchUpPlanner.plan(previous: snap(0, item(id: "1", count: 21, lastPlayed: at(-7))),
+                                       current: snap(28_372, item(id: "1", count: 21, lastPlayed: at(-7)),
+                                                     item(id: "6092167499", lib: "4415521", title: "Song J", duration: dur, count: 1,
+                                                          lastPlayed: at(9_679.6), added: at(9_600))), live: [])
+        XCTAssertEqual(plan.candidates.map(\.track.catalogID), ["6092167499"])
+        XCTAssertEqual(plan.candidates.first?.listenedAt, Date(timeIntervalSince1970: (t0.timeIntervalSince1970 + 9_679.6 - dur).rounded()))
+    }
+
+    func testEveryPlayOfANewlyAddedSongCountsAndLivePlaysStillSubtract() {
+        // Added at 500, then played three times; the play at 700 was seen live, so two are left to reconstruct.
         let plan = CatchUpPlanner.plan(previous: snap(0, item(id: "1", count: 1, lastPlayed: at(-5))),
-                                       current: snap(1000, item(id: "1", count: 1, lastPlayed: at(-5)), item(id: "2", lib: "L2", count: 3, lastPlayed: at(900))), live: [])
-        XCTAssertTrue(plan.candidates.isEmpty)
+                                       current: snap(1000, item(id: "2", lib: "L2", count: 3, lastPlayed: at(900), added: at(500))),
+                                       live: [LiveListenFact(track: TrackInfo(title: "Song H", durationSeconds: 35, catalogID: "2"), listenedAt: at(700))])
+        XCTAssertEqual(plan.candidates.map(\.listenedAt), [at(830), at(865)])
     }
 
     func testWithoutADurationLoopsCannotBeSpacedSoTheItemIsSkipped() {

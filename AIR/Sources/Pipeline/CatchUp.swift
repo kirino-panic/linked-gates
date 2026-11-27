@@ -19,21 +19,24 @@ public struct PlayCountItem: Equatable, Codable, Sendable {
     public var durationSeconds: Double?
     public var playCount: Int
     public var lastPlayed: Date?
+    /// When the song was added to the library. A song missing from the baseline but added after it had no count then (optional: baselines
+    /// saved before this field existed decode without it).
+    public var dateAdded: Date?
 
     public init(catalogID: String?, libraryID: String?, title: String, artist: String?, album: String?, durationSeconds: Double?,
-                playCount: Int, lastPlayed: Date?) {
+                playCount: Int, lastPlayed: Date?, dateAdded: Date? = nil) {
         self.catalogID = catalogID; self.libraryID = libraryID; self.title = title; self.artist = artist; self.album = album
-        self.durationSeconds = durationSeconds; self.playCount = playCount; self.lastPlayed = lastPlayed
+        self.durationSeconds = durationSeconds; self.playCount = playCount; self.lastPlayed = lastPlayed; self.dateAdded = dateAdded
     }
 
     /// From a media-library row. `storeID` is `playbackStoreID`, the exact catalog ID when present ("0" or empty when the song has none);
     /// `persistentID` is the device-local library ID. A zero duration means unknown.
     public init(storeID: String, persistentID: String, title: String, artist: String?, album: String?, durationSeconds: Double?,
-                playCount: Int, lastPlayed: Date?) {
+                playCount: Int, lastPlayed: Date?, dateAdded: Date? = nil) {
         let hasStore = !storeID.isEmpty && storeID != "0"
         self.init(catalogID: hasStore ? storeID : nil, libraryID: persistentID.isEmpty || persistentID == "0" ? nil : persistentID,
                   title: title, artist: artist, album: album, durationSeconds: (durationSeconds ?? 0) > 0 ? durationSeconds : nil,
-                  playCount: playCount, lastPlayed: lastPlayed)
+                  playCount: playCount, lastPlayed: lastPlayed, dateAdded: dateAdded)
     }
 
     /// Stable across snapshots. Prefers the catalog ID (exact, shared between devices) over the device-local library ID.
@@ -104,13 +107,24 @@ public enum CatchUpPlanner {
         let before = Dictionary(previous.items.compactMap { i in i.key.map { ($0, i) } }, uniquingKeysWith: { a, _ in a })
         var candidates: [CatchUpCandidate] = [], skipped: [CatchUpSkip] = []
 
+        let windowStart = previous.takenAt.addingTimeInterval(-config.maxCountLag)
         for item in current.items.sorted(by: { ($0.key ?? "") < ($1.key ?? "") }) {
-            guard let key = item.key, let old = before[key] else { continue }       // new to the library since the baseline: no way to know its old count
-            let delta = item.playCount - old.playCount
+            guard let key = item.key else { continue }
+            let oldCount: Int, oldLastPlayed: Date?
+            if let old = before[key] {
+                (oldCount, oldLastPlayed) = (old.playCount, old.lastPlayed)
+            } else if let added = item.dateAdded, added > windowStart {
+                // Not in the baseline because it was added since (seen on the device: added part-way through a play made with the app
+                // closed), so it had no count then.
+                (oldCount, oldLastPlayed) = (0, nil)
+            } else {
+                continue                                                            // missing from the baseline for another reason: its old count is unknown
+            }
+            let delta = item.playCount - oldCount
             guard delta > 0 else { continue }                                       // unchanged, or reset/removed
             // Plays this diff can account for ended after the song's previously known last play and no earlier than the lag allowance before
             // the baseline. A rise whose last-played date is older than that did not happen in this window.
-            let lowerBound = max(old.lastPlayed ?? .distantPast, previous.takenAt.addingTimeInterval(-config.maxCountLag))
+            let lowerBound = max(oldLastPlayed ?? .distantPast, windowStart)
             guard let last = item.lastPlayed, last > lowerBound else { continue }
             guard last <= current.takenAt.addingTimeInterval(60) else { skipped.append(.init(key: key, reason: .futureDate)); continue }
             guard let dur = item.durationSeconds, dur > 0 else { skipped.append(.init(key: key, reason: .noDuration)); continue }

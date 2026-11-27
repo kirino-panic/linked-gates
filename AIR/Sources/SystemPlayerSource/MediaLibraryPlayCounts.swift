@@ -21,7 +21,8 @@ public struct MediaLibraryPlayCounts: PlayCountProviding {
             let takenAt = Date()
             let items = (MPMediaQuery.songs().items ?? []).map { i in
                 PlayCountItem(storeID: i.playbackStoreID, persistentID: String(i.persistentID), title: i.title ?? "", artist: i.artist,
-                              album: i.albumTitle, durationSeconds: i.playbackDuration, playCount: i.playCount, lastPlayed: i.lastPlayedDate)
+                              album: i.albumTitle, durationSeconds: i.playbackDuration, playCount: i.playCount, lastPlayed: i.lastPlayedDate,
+                              dateAdded: i.dateAdded)
             }
             return PlayCountSnapshot(takenAt: takenAt, items: items)
         }.value
