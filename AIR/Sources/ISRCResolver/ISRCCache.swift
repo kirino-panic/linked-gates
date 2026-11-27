@@ -1,10 +1,11 @@
 import Foundation
 import SQLite3
 
-/// SQLite cache: `catalog_id → isrc, fetched_at`. `isrc` is NULL for a cached "no ISRC / not found".
+/// SQLite cache: `catalog_id → isrc, album/UPC/artist IDs, fetched_at`. `isrc` is NULL for a cached "no ISRC / not found".
 /// Not thread-safe by itself; `ISRCResolver` (an actor) owns it.
 final class ISRCCache {
-    struct Entry { var isrc: String?; var fetchedAt: Date }
+    /// `complete` is false for a row written before album and artist IDs were stored; only its ISRC is known.
+    struct Entry { var song: CatalogSong; var complete: Bool; var fetchedAt: Date }
 
     private var db: OpaquePointer?
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -17,6 +18,14 @@ final class ISRCCache {
         }
         guard sqlite3_open(path, &db) == SQLITE_OK else { throw ISRCError.cache(Self.message(db)) }
         try exec("CREATE TABLE IF NOT EXISTS catalog_isrc (catalog_id TEXT PRIMARY KEY, isrc TEXT, fetched_at REAL NOT NULL)")
+        // Added in place, so ISRCs cached by earlier versions are kept.
+        if !hasColumn("song_json") { try exec("ALTER TABLE catalog_isrc ADD COLUMN song_json TEXT") }
+    }
+
+    private func hasColumn(_ name: String) -> Bool {
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        return sqlite3_prepare_v2(db, "SELECT \(name) FROM catalog_isrc LIMIT 0", -1, &st, nil) == SQLITE_OK
     }
 
     deinit { sqlite3_close(db) }
@@ -29,23 +38,27 @@ final class ISRCCache {
 
     func get(_ catalogID: String) throws -> Entry? {
         var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT isrc, fetched_at FROM catalog_isrc WHERE catalog_id = ?", -1, &st, nil) == SQLITE_OK
+        guard sqlite3_prepare_v2(db, "SELECT isrc, fetched_at, song_json FROM catalog_isrc WHERE catalog_id = ?", -1, &st, nil) == SQLITE_OK
         else { throw ISRCError.cache(Self.message(db)) }
         defer { sqlite3_finalize(st) }
         sqlite3_bind_text(st, 1, catalogID, -1, Self.transient)
         guard sqlite3_step(st) == SQLITE_ROW else { return nil }
         let isrc = sqlite3_column_type(st, 0) == SQLITE_NULL ? nil : String(cString: sqlite3_column_text(st, 0))
-        return Entry(isrc: isrc, fetchedAt: Date(timeIntervalSince1970: sqlite3_column_double(st, 1)))
+        let full = sqlite3_column_type(st, 2) == SQLITE_NULL ? nil
+            : try? JSONDecoder().decode(CatalogSong.self, from: Data(String(cString: sqlite3_column_text(st, 2)).utf8))
+        return Entry(song: full ?? CatalogSong(isrc: isrc), complete: full != nil, fetchedAt: Date(timeIntervalSince1970: sqlite3_column_double(st, 1)))
     }
 
-    func put(_ catalogID: String, isrc: String?, at: Date) throws {
+    func put(_ catalogID: String, song: CatalogSong, at: Date) throws {
+        let json = String(decoding: try JSONEncoder().encode(song), as: UTF8.self)
         var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO catalog_isrc (catalog_id, isrc, fetched_at) VALUES (?, ?, ?)", -1, &st, nil) == SQLITE_OK
+        guard sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO catalog_isrc (catalog_id, isrc, fetched_at, song_json) VALUES (?, ?, ?, ?)", -1, &st, nil) == SQLITE_OK
         else { throw ISRCError.cache(Self.message(db)) }
         defer { sqlite3_finalize(st) }
         sqlite3_bind_text(st, 1, catalogID, -1, Self.transient)
-        if let isrc { sqlite3_bind_text(st, 2, isrc, -1, Self.transient) } else { sqlite3_bind_null(st, 2) }
+        if let isrc = song.isrc { sqlite3_bind_text(st, 2, isrc, -1, Self.transient) } else { sqlite3_bind_null(st, 2) }
         sqlite3_bind_double(st, 3, at.timeIntervalSince1970)
+        sqlite3_bind_text(st, 4, json, -1, Self.transient)
         guard sqlite3_step(st) == SQLITE_DONE else { throw ISRCError.cache(Self.message(db)) }
     }
 }

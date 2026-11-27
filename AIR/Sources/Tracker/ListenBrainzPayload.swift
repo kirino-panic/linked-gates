@@ -21,18 +21,32 @@ public struct ListenIdentity: Sendable, Equatable {
     }
 }
 
+/// Apple Music identifiers beyond the song ID. `upc` is the barcode of the album.
+public struct ReleaseIDs: Sendable, Equatable {
+    public var albumID: String?
+    public var upc: String?
+    public var artistIDs: [String]
+
+    public init(albumID: String? = nil, upc: String? = nil, artistIDs: [String] = []) {
+        self.albumID = albumID; self.upc = upc; self.artistIDs = artistIDs
+    }
+}
+
 /// Builds ListenBrainz submit-listens JSON bodies (dry-run only; nothing is sent).
 public enum ListenBrainzPayload {
     public static let clientName = "melodiniq"
     public static let clientVersion = "0.0.1-spike"
 
-    static func trackMetadata(_ t: TrackInfo, isrc: String?, identity: ListenIdentity? = nil) -> [String: Any] {
+    static func trackMetadata(_ t: TrackInfo, isrc: String?, release: ReleaseIDs? = nil, identity: ListenIdentity? = nil) -> [String: Any] {
         var info: [String: Any] = [
             "music_service": "music.apple.com",
             "submission_client": clientName,
             "submission_client_version": clientVersion,
         ]
         if let isrc { info["isrc"] = isrc }
+        if let upc = release?.upc { info["upc"] = upc }
+        if let album = release?.albumID { info["apple_music_album_id"] = album }
+        if let artists = release?.artistIDs, !artists.isEmpty { info["apple_music_artist_ids"] = artists }
         if let identity {
             info["melodiniq_listen_id"] = identity.uuid.uuidString
             info["melodiniq_origin_device"] = identity.originDevice
@@ -51,14 +65,14 @@ public enum ListenBrainzPayload {
         return md
     }
 
-    public static func playingNow(_ t: TrackInfo, isrc: String?) -> [String: Any] {
-        ["listen_type": "playing_now", "payload": [["track_metadata": trackMetadata(t, isrc: isrc)]]]
+    public static func playingNow(_ t: TrackInfo, isrc: String?, release: ReleaseIDs? = nil) -> [String: Any] {
+        ["listen_type": "playing_now", "payload": [["track_metadata": trackMetadata(t, isrc: isrc, release: release)]]]
     }
 
-    public static func single(_ t: TrackInfo, listenedAt: Date, isrc: String?, identity: ListenIdentity? = nil) -> [String: Any] {
+    public static func single(_ t: TrackInfo, listenedAt: Date, isrc: String?, release: ReleaseIDs? = nil, identity: ListenIdentity? = nil) -> [String: Any] {
         ["listen_type": "single",
          "payload": [["listened_at": Int(listenedAt.timeIntervalSince1970.rounded()),
-                      "track_metadata": trackMetadata(t, isrc: isrc, identity: identity)]]]
+                      "track_metadata": trackMetadata(t, isrc: isrc, release: release, identity: identity)]]]
     }
 
     /// Payload for a tracker output (nil ISRC ⇒ the field is omitted).

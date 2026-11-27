@@ -129,13 +129,13 @@ final class SecretsTests: XCTestCase {
                                                           apple: access(storefront: "gb", transport: transport))
         let isrc = try await config.isrc.resolveISRC("42")
         XCTAssertEqual(isrc, "USABC1234567")
-        XCTAssertEqual(transport.requested, ["https://api.music.apple.com/v1/catalog/gb/songs/42"])
+        XCTAssertEqual(transport.requested, ["https://api.music.apple.com/v1/catalog/gb/songs/42?include=albums,artists"])
         // and with no account storefront it falls back rather than failing
         let fallback = StubAppleTransport()
         let c2 = try await SettingsConfiguration.make(settings: settings(), secrets: Secrets(listenBrainzToken: CountingStore()), supportDirectory: dir,
                                                       apple: access(storefront: nil, transport: fallback))
         _ = try await c2.isrc.resolveISRC("43")
-        XCTAssertEqual(fallback.requested, ["https://api.music.apple.com/v1/catalog/us/songs/43"])
+        XCTAssertEqual(fallback.requested, ["https://api.music.apple.com/v1/catalog/us/songs/43?include=albums,artists"])
     }
 
     func testAppAndCLIUseSeparateKeychainItems() {

@@ -20,9 +20,22 @@ public enum Resolution: Equatable, Sendable {
 
 public protocol TrackResolving: Sendable {
     func resolve(_ track: TrackInfo, listenedAt: Date, now: Date) async -> Resolution
+    /// Album, UPC and artist IDs for an already-identified catalog song. Throws on a transient failure.
+    func catalogSong(_ catalogID: String) async throws -> CatalogSong?
 }
 
-public protocol ISRCLookup: Sendable { func resolveISRC(_ catalogID: String) async throws -> String? }
+public extension TrackResolving {
+    func catalogSong(_ catalogID: String) async throws -> CatalogSong? { nil }
+}
+
+public protocol ISRCLookup: Sendable {
+    func resolveISRC(_ catalogID: String) async throws -> String?
+    func catalogSong(_ catalogID: String) async throws -> CatalogSong?
+}
+public extension ISRCLookup {
+    /// For lookups that only know ISRCs.
+    func catalogSong(_ catalogID: String) async throws -> CatalogSong? { nil }
+}
 extension ISRCResolver: ISRCLookup {}
 
 public protocol LibraryProviding: Sendable {
@@ -84,6 +97,8 @@ public final class ListenResolver: TrackResolving, @unchecked Sendable {
             return .retryLater("\(error)")
         }
     }
+
+    public func catalogSong(_ catalogID: String) async throws -> CatalogSong? { try await isrc.catalogSong(catalogID) }
 
     private func finish(_ cid: String, known: String?) async throws -> Resolution {
         if let known { return .resolved(catalogID: cid, isrc: known) }

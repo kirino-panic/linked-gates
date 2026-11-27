@@ -391,8 +391,15 @@ public actor ScrobblePipeline {
     private func submit(_ p: PendingListen, catalogID: String?, isrc: String?) async throws {
         var t = p.track
         if let catalogID { t.catalogID = catalogID }
-        let body = try JSONSerialization.data(withJSONObject: ListenBrainzPayload.single(t, listenedAt: p.listenedAt, isrc: isrc, identity: p.identity), options: [.sortedKeys])
+        // A failed lookup throws, so the listen stays queued: the server has no edit endpoint to add these later.
+        let release = try await releaseIDs(t.catalogID)
+        let body = try JSONSerialization.data(withJSONObject: ListenBrainzPayload.single(t, listenedAt: p.listenedAt, isrc: isrc, release: release, identity: p.identity), options: [.sortedKeys])
         try await submitter.submit(kind: "single", body: body)
+    }
+
+    private func releaseIDs(_ catalogID: String?) async throws -> ReleaseIDs? {
+        guard let catalogID, let song = try await resolver.catalogSong(catalogID) else { return nil }
+        return ReleaseIDs(albumID: song.albumID, upc: song.upc, artistIDs: song.artistIDs)
     }
 
     /// Real-time and best effort: sends what is known now (an ISRC only if it resolves immediately). Never queued.
@@ -400,7 +407,8 @@ public actor ScrobblePipeline {
         var t = track
         var isrc: String?
         if case let .resolved(cid, i) = await resolver.resolve(track, listenedAt: now(), now: now()) { t.catalogID = cid; isrc = i }
-        if let body = try? JSONSerialization.data(withJSONObject: ListenBrainzPayload.playingNow(t, isrc: isrc), options: [.sortedKeys]) {
+        let release = (try? await releaseIDs(t.catalogID)) ?? nil
+        if let body = try? JSONSerialization.data(withJSONObject: ListenBrainzPayload.playingNow(t, isrc: isrc, release: release), options: [.sortedKeys]) {
             try? await submitter.submit(kind: "playing_now", body: body)
         }
     }

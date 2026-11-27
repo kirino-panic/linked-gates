@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import SQLite3
 @testable import ISRCResolver
 
 private final class StubTransport: HTTPTransport, @unchecked Sendable {
@@ -18,6 +19,12 @@ private final class Clock: @unchecked Sendable { var t = Date(timeIntervalSince1
 private func songJSON(isrc: String?) -> String {
     let attrs = isrc.map { "{\"isrc\":\"\($0)\",\"name\":\"X\"}" } ?? "{\"name\":\"X\"}"
     return "{\"data\":[{\"id\":\"1\",\"type\":\"songs\",\"attributes\":\(attrs)}]}"
+}
+
+private func fullSongJSON(albums: [(String, String)], artists: [String]) -> String {
+    let al = albums.map { "{\"id\":\"\($0.0)\",\"type\":\"albums\",\"attributes\":{\"upc\":\"\($0.1)\"}}" }.joined(separator: ",")
+    let ar = artists.map { "{\"id\":\"\($0)\",\"type\":\"artists\"}" }.joined(separator: ",")
+    return "{\"data\":[{\"id\":\"1\",\"type\":\"songs\",\"attributes\":{\"isrc\":\"USRC17607839\"},\"relationships\":{\"albums\":{\"data\":[\(al)]},\"artists\":{\"data\":[\(ar)]}}}]}"
 }
 
 final class DeveloperTokenTests: XCTestCase {
@@ -64,7 +71,7 @@ final class ISRCResolverTests: XCTestCase {
         let r = try make(tr)
         let isrc = try await r.resolveISRC("5793510379")
         XCTAssertEqual(isrc, "USRC17607839")
-        XCTAssertEqual(tr.requests[0].url?.absoluteString, "https://api.music.apple.com/v1/catalog/us/songs/5793510379")
+        XCTAssertEqual(tr.requests[0].url?.absoluteString, "https://api.music.apple.com/v1/catalog/us/songs/5793510379?include=albums,artists")
         XCTAssertTrue(tr.requests[0].value(forHTTPHeaderField: "Authorization")!.hasPrefix("Bearer ey"))
     }
 
@@ -94,6 +101,39 @@ final class ISRCResolverTests: XCTestCase {
         let tr = StubTransport(); tr.responses = [(200, songJSON(isrc: nil), [:])]
         let r = try make(tr)
         let v = try await r.resolveISRC("1"); XCTAssertNil(v)
+    }
+
+    func testSongCarriesAlbumUPCAndArtistIDsAndCachesThem() async throws {
+        let tr = StubTransport(); tr.responses = [(200, fullSongJSON(albums: [("500", "0602400000001")], artists: ["70", "71"]), [:])]
+        let r = try make(tr)
+        let expected = CatalogSong(isrc: "USRC17607839", albumID: "500", upc: "0602400000001", artistIDs: ["70", "71"])
+        let first = try await r.catalogSong("1")
+        let second = try await r.catalogSong("1")
+        XCTAssertEqual(first, expected)
+        XCTAssertEqual(second, expected)
+        XCTAssertEqual(tr.requests.count, 1)
+    }
+
+    func testSeveralAlbumsAreNeverGuessedBetween() async throws {
+        let tr = StubTransport(); tr.responses = [(200, fullSongJSON(albums: [("500", "1"), ("501", "2")], artists: ["70"]), [:])]
+        let song = try await make(tr).catalogSong("1")
+        XCTAssertNil(song?.albumID)
+        XCTAssertNil(song?.upc)
+        XCTAssertEqual(song?.artistIDs, ["70"])
+    }
+
+    func testRowCachedBeforeAlbumIDsExistedIsFetchedAgain() async throws {
+        let path = NSTemporaryDirectory() + "isrc-test-\(UUID().uuidString)/cache.sqlite"
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "CREATE TABLE catalog_isrc (catalog_id TEXT PRIMARY KEY, isrc TEXT, fetched_at REAL NOT NULL); INSERT INTO catalog_isrc VALUES ('1', 'OLD', 1800000000)", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let tr = StubTransport(); tr.responses = [(200, fullSongJSON(albums: [("500", "9")], artists: []), [:])]
+        let song = try await make(tr, cache: path).catalogSong("1")
+        XCTAssertEqual(song?.upc, "9")
+        XCTAssertEqual(tr.requests.count, 1)
     }
 
     func testErrorsAreThrownAndNotCached() async throws {

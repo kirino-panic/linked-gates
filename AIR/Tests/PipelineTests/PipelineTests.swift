@@ -15,6 +15,12 @@ private final class FakeISRC: ISRCLookup, @unchecked Sendable {
     var table: [String: String] = [:]
     var failing = false
     var calls = 0
+    var details: [String: CatalogSong] = [:]
+    var detailsFailing = false
+    func catalogSong(_ id: String) async throws -> CatalogSong? {
+        if detailsFailing { throw ISRCError.server(503) }
+        return details[id]
+    }
     func resolveISRC(_ id: String) async throws -> String? {
         calls += 1
         if failing { throw ISRCError.server(503) }
@@ -181,6 +187,31 @@ final class ScrobblePipelineTests: XCTestCase {
         XCTAssertEqual(r.sub.info(0)["isrc"] as? String, "ISRC10")
         XCTAssertEqual(r.sub.info(0)["apple_music_id"] as? String, "10")
         let c = try await r.pipeline.counts(); XCTAssertEqual(c.done, 1); XCTAssertEqual(c.pending, 0)
+    }
+
+    func testSubmittedListenCarriesUPCAndAppleCatalogIDs() async throws {
+        // The library supplies the ISRC inline, so the album details need their own lookup.
+        let r = try Rig(songs: [song("i.1", "10", "Song", "ISRC10")])
+        r.isrc.details["10"] = CatalogSong(isrc: "ISRC10", albumID: "500", upc: "0602400000001", artistIDs: ["70"])
+        try await r.pipeline.enqueue(track: libTrack(), listenedAt: r.clock.t, played: 100)
+        _ = await r.pipeline.processDue()
+        XCTAssertEqual(r.sub.info(0)["apple_music_id"] as? String, "10")
+        XCTAssertEqual(r.sub.info(0)["apple_music_album_id"] as? String, "500")
+        XCTAssertEqual(r.sub.info(0)["apple_music_artist_ids"] as? [String], ["70"])
+        XCTAssertEqual(r.sub.info(0)["upc"] as? String, "0602400000001")
+    }
+
+    func testFailedDetailLookupKeepsTheListenQueued() async throws {
+        // The server has no edit endpoint, so a listen sent now would never get its UPC.
+        let r = try Rig(songs: [song("i.1", "10", "Song", "ISRC10")]); r.isrc.detailsFailing = true
+        try await r.pipeline.enqueue(track: libTrack(), listenedAt: r.clock.t, played: 100)
+        _ = await r.pipeline.processDue()
+        XCTAssertTrue(r.sub.sent.isEmpty)
+        let c = try await r.pipeline.counts(); XCTAssertEqual(c.pending, 1)
+        r.isrc.detailsFailing = false; r.clock.advance(3600)
+        _ = await r.pipeline.processDue()
+        XCTAssertEqual(r.sub.sent.count, 1)
+        XCTAssertNil(r.sub.info(0)["upc"])
     }
 
     func testUnmatchedToggleOnSubmitsWithoutISRC() async throws {
