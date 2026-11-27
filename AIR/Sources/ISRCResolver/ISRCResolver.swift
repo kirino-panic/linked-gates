@@ -125,14 +125,14 @@ public actor ISRCResolver {
 }
 
 /// Settings come from the environment so secrets stay out of the repo. Each name is read with the
-/// `MELODINIQ_AM_` prefix first, then `APPLE_MUSIC_` (see `MelodiniqEnv`):
+/// `LGAIR_AM_` prefix first, then `APPLE_MUSIC_` (see `AIREnv`):
 ///   *_KEY_PATH    path to AuthKey_XXXXXXXXXX.p8
 ///   *_KEY_ID      the key's 10-char ID
 ///   *_TEAM_ID     the developer team ID
 ///   *_STOREFRONT  optional, default "us"
-///   *_CACHE_PATH  optional, default ~/Library/Application Support/melodiniq/isrc.sqlite
-public enum MelodiniqEnv {
-    public static let prefixes = ["MELODINIQ_AM_", "APPLE_MUSIC_"]
+///   *_CACHE_PATH  optional, default ~/Library/Application Support/Linked Gate AIR/isrc.sqlite
+public enum AIREnv {
+    public static let prefixes = ["LGAIR_AM_", "APPLE_MUSIC_"]
     public static func get(_ suffix: String, _ env: [String: String]) -> String? {
         for p in prefixes { if let v = env[p + suffix], !v.isEmpty { return v } }
         return nil
@@ -147,20 +147,20 @@ public enum MelodiniqEnv {
 
 public extension DeveloperTokenGenerator {
     static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) throws -> DeveloperTokenGenerator {
-        let keyPath = (try MelodiniqEnv.need("KEY_PATH", env) as NSString).expandingTildeInPath
+        let keyPath = (try AIREnv.need("KEY_PATH", env) as NSString).expandingTildeInPath
         guard let pem = try? String(contentsOfFile: keyPath, encoding: .utf8) else {
             throw ISRCError.config("cannot read key file at \(keyPath)")
         }
-        return try DeveloperTokenGenerator(privateKeyPEM: pem, keyID: try MelodiniqEnv.need("KEY_ID", env),
-                                           teamID: try MelodiniqEnv.need("TEAM_ID", env))
+        return try DeveloperTokenGenerator(privateKeyPEM: pem, keyID: try AIREnv.need("KEY_ID", env),
+                                           teamID: try AIREnv.need("TEAM_ID", env))
     }
 }
 
 public extension ISRCResolver {
     static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) throws -> ISRCResolver {
-        func get(_ suffix: String) -> String? { MelodiniqEnv.get(suffix, env) }
+        func get(_ suffix: String) -> String? { AIREnv.get(suffix, env) }
         let gen = try DeveloperTokenGenerator.fromEnvironment(env)
-        let cache = get("CACHE_PATH") ?? (NSHomeDirectory() + "/Library/Application Support/melodiniq/isrc.sqlite")
+        let cache = get("CACHE_PATH") ?? (NSHomeDirectory() + "/Library/Application Support/Linked Gate AIR/isrc.sqlite")
         return try ISRCResolver(tokens: gen, cachePath: cache, storefront: get("STOREFRONT") ?? "us")
     }
 }

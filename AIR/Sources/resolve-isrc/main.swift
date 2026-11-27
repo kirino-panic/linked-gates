@@ -1,4 +1,4 @@
-// Look up ISRCs for Apple Music catalog IDs. Needs MELODINIQ_AM_KEY_PATH / _KEY_ID / _TEAM_ID (or APPLE_MUSIC_*) in the environment.
+// Look up ISRCs for Apple Music catalog IDs. Needs LGAIR_AM_KEY_PATH / _KEY_ID / _TEAM_ID (or APPLE_MUSIC_*) in the environment.
 // Usage: resolve-isrc <catalogID>... | --from-log <log.jsonl>...
 import Foundation
 import ISRCResolver

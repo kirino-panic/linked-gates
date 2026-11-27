@@ -280,7 +280,7 @@ public actor ScrobblePipeline {
                     haltPass = true
                 case .unauthorized:
                     try? retry(p, reason: "token rejected")
-                    reports.append(.init(id: p.id, title: p.track.title, outcome: "will retry: the server rejected the ListenBrainz token (401/403). Check MELODINIQ_LB_TOKEN or run `melodiniq-auth listenbrainz`"))
+                    reports.append(.init(id: p.id, title: p.track.title, outcome: "will retry: the server rejected the ListenBrainz token (401/403). Check LGAIR_LB_TOKEN or run `air-auth listenbrainz`"))
                     haltPass = true
                 case let .transient(why):
                     try? retry(p, reason: "submit failed: \(why)")

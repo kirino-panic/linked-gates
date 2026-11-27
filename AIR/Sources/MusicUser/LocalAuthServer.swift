@@ -44,7 +44,7 @@ public struct AuthRoutes {
         case ("GET", "/"):
             return text(200, page, "text/html; charset=utf-8")
         case ("POST", "/token"):
-            guard req.headers["x-melodiniq-nonce"] == nonce else { return text(403, "bad nonce") }
+            guard req.headers["x-lgair-nonce"] == nonce else { return text(403, "bad nonce") }
             guard req.body.count < 8192,
                   let obj = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any],
                   let token = obj["token"] as? String, !token.isEmpty else { return text(400, "bad body") }
@@ -56,12 +56,12 @@ public struct AuthRoutes {
 
     var page: String {
         """
-        <!doctype html><meta charset="utf-8"><title>Melodiniq sign-in</title>
+        <!doctype html><meta charset="utf-8"><title>Linked Gate AIR sign-in</title>
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <style>body{font:16px -apple-system,system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem}
         button{font:inherit;padding:.6rem 1.2rem}</style>
-        <h1>Melodiniq</h1>
-        <p>Sign in with Apple Music so Melodiniq can look up exact catalog IDs for songs in your library.
+        <h1>Linked Gate AIR</h1>
+        <p>Sign in with Apple Music so Linked Gate AIR can look up exact catalog IDs for songs in your library.
         The token goes straight from this page to your own Mac (localhost) and is stored in your Keychain.</p>
         <button id="go" disabled>Sign in with Apple Music</button>
         <p id="status">Loading MusicKit…</p>
@@ -70,7 +70,7 @@ public struct AuthRoutes {
         const status = document.getElementById('status'), btn = document.getElementById('go');
         document.addEventListener('musickitloaded', async () => {
           try {
-            await MusicKit.configure({developerToken: '\(developerToken)', app: {name: 'Melodiniq', build: '0.0.1'}});
+            await MusicKit.configure({developerToken: '\(developerToken)', app: {name: 'Linked Gate AIR', build: '0.0.1'}});
             btn.disabled = false; status.textContent = 'Ready.';
           } catch (e) { status.textContent = 'MusicKit failed to load: ' + e; }
         });
@@ -79,7 +79,7 @@ public struct AuthRoutes {
             const t = await MusicKit.getInstance().authorize();
             if (!t) { status.textContent = 'No token returned.'; return; }
             const r = await fetch('/token', {method: 'POST',
-              headers: {'Content-Type': 'application/json', 'X-Melodiniq-Nonce': '\(nonce)'},
+              headers: {'Content-Type': 'application/json', 'X-LGAIR-Nonce': '\(nonce)'},
               body: JSON.stringify({token: t})});
             status.textContent = r.ok ? 'Done. You can close this tab and return to the terminal.' : 'Server rejected the token: ' + r.status;
           } catch (e) { status.textContent = 'Sign-in failed: ' + e; }
@@ -101,7 +101,7 @@ public final class LocalAuthServer: @unchecked Sendable {
     private let developerToken: String
     private var listener: NWListener?
     private var routes: AuthRoutes?
-    private let queue = DispatchQueue(label: "melodiniq.auth")
+    private let queue = DispatchQueue(label: "linkedgates.air.auth")
     private var continuation: CheckedContinuation<String, Error>?
     private var finished = false
 

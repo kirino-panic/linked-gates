@@ -1,0 +1,135 @@
+/*
+  Linked Gate AIR: all user-facing text.
+
+  HOW TO EDIT
+  - Change anything to the right of the "=". Keep the quotes and the trailing semicolon.
+  - Do not change the keys (to the left of the "=").
+  - %1$@ and %1$d are placeholders that Linked Gate AIR fills in (a time, a host name, a count...). Keep every placeholder
+    a string already has, exactly once. You may move it within the sentence. `swift test` checks every placeholder still formats.
+  - Use \" for a literal double quote and \n for a line break.
+*/
+
+/* ---- Shared words ---- */
+"common.retry" = "Retry";
+"common.save" = "Save";
+"common.test" = "Test";
+"common.back" = "Back";
+"common.continue" = "Continue";
+
+/* ---- Status of a scrobble (History rows, popover rows) ---- */
+"listen.status.submitted" = "Submitted";
+"listen.status.submittedNoISRC" = "Submitted, no ISRC";
+"listen.status.waiting" = "Waiting";
+"listen.status.retrying" = "Will retry";
+"listen.status.failed" = "Failed";
+"listen.status.notSubmitted" = "Not submitted";
+
+/* ---- Now-playing card. %1$@ is a time such as 1:52; %1$d is a number ---- */
+"nowplaying.paused" = "Paused";
+"nowplaying.scrobbled" = "Scrobbled";
+"nowplaying.scrobblesAt" = "Scrobbles at %1$@";
+"nowplaying.empty.title" = "Nothing playing";
+"nowplaying.empty.message" = "Play a song in Apple Music to see it here.";
+"nowplaying.a11y.progress" = "Progress to scrobble";
+"nowplaying.a11y.percent" = "%1$d percent";
+
+/* ---- Menu-bar popover. %1$d is a count ---- */
+"popover.status.waiting" = "Waiting for music";
+"popover.status.starting" = "Starting…";
+"popover.status.restarting" = "Reconnecting…";
+"popover.status.unavailable" = "Can’t connect to Music";
+"popover.badge.failed" = "%1$d failed";
+"popover.badge.queued" = "%1$d queued";
+"popover.recent.header" = "Recent Scrobbles";
+"popover.recent.empty" = "No scrobbles yet.";
+"popover.footer.history" = "Show History";
+"popover.footer.settings" = "Settings…";
+"popover.footer.quit" = "Quit Linked Gate AIR";
+
+/* ---- History window ---- */
+"history.window.title" = "Linked Gate AIR History";
+"history.filter.label" = "Show";
+"history.filter.all" = "All";
+"history.filter.attention" = "Needs Attention";
+"history.filter.queued" = "Queued";
+"history.column.track" = "Track";
+"history.column.album" = "Album";
+"history.column.listened" = "Listened";
+"history.column.result" = "Result";
+"history.menu.retry" = "Retry";
+"history.menu.copyID" = "Copy Apple Music ID";
+"history.toolbar.retry" = "Retry";
+"history.toolbar.retry.help" = "Retry selection";
+"history.search.prompt" = "Search history";
+"history.empty.none.title" = "No scrobbles yet";
+"history.empty.none.message" = "Songs you play in Apple Music will be listed here.";
+"history.empty.filtered.title" = "Nothing matches";
+"history.empty.filtered.message" = "Try a different search or filter.";
+
+/* ---- Settings window ---- */
+"settings.tab.general" = "General";
+"settings.tab.accounts" = "Accounts";
+"settings.section.scrobbling" = "Scrobbling";
+"settings.section.system" = "System";
+"settings.unmatched.title" = "Include unmatched songs";
+"settings.unmatched.detail" = "Send local files and songs without a catalog match using basic track details.";
+"settings.login.title" = "Open at login";
+
+/* ---- Accounts (Settings and onboarding). %1$@ is a host name ---- */
+"accounts.apple.header" = "Apple Music";
+"accounts.apple.native.connected" = "Connected";
+"accounts.apple.native.notConnected" = "Not connected";
+"accounts.apple.native.connect" = "Connect Apple Music…";
+"accounts.apple.native.reconnect" = "Reconnect…";
+"accounts.apple.footer" = "Identifies songs in your library and finds their catalog IDs and ISRCs. Your library stays unchanged.";
+"accounts.apple.account.label" = "Account";
+"accounts.server.header" = "Scrobble Server";
+"accounts.server.url.label" = "Server URL";
+"accounts.server.url.prompt" = "https://listens.example.com";
+"accounts.server.http.title" = "Allow HTTP for %1$@";
+"accounts.server.http.detail" = "Your token and listens will be sent without encryption.";
+"accounts.server.token.label" = "User token";
+"accounts.server.token.saved" = "Saved";
+"accounts.server.token.paste" = "Paste your token";
+"accounts.server.connection.label" = "Connection";
+
+/* ---- First-run onboarding ---- */
+"onboarding.window.title" = "Welcome to Linked Gate AIR";
+"onboarding.step0.title" = "Scrobble Apple Music";
+"onboarding.step0.body" = "Save your Apple Music listening history to a ListenBrainz-compatible server.";
+"onboarding.step1.title" = "Connect Apple Music";
+"onboarding.step1.body" = "Allow access to identify songs and find their catalog IDs and ISRCs.";
+"onboarding.step2.title" = "Connect your server";
+"onboarding.step2.body" = "Enter a server URL and user token, stored securely in Keychain. You can do this later; scrobbles will wait on this device.";
+"onboarding.step3.title" = "You’re ready";
+"onboarding.step3.body.ready" = "Play a song in Music. Linked Gate AIR follows along in your menu bar.";
+"onboarding.step3.body.needsAppleMusic" = "Connect Apple Music in Settings → Accounts when you’re ready. You’ll find Linked Gate AIR in the menu bar.";
+"onboarding.button.getStarted" = "Get Started";
+"onboarding.button.start" = "Done";
+
+/* ---- Messages shown by the app itself. %1$@ is detail text from the system ---- */
+"app.setup.needsAppleMusic" = "Connect Apple Music in Settings to start.";
+"app.setup.needsServer" = "Add a server in Settings to send queued scrobbles.";
+"app.native.denied" = "Apple Music access wasn’t granted. You can allow it in System Settings → Privacy & Security → Media & Apple Music.";
+"app.native.testFailed" = "Access was granted, but a test lookup failed: %1$@";
+"app.keychain.failed" = "Couldn’t save to your Keychain (%1$@).";
+"app.server.connectedAs" = "Connected as %1$@";
+"app.server.connected" = "Connected";
+"app.server.rejected" = "The server rejected that token.";
+"app.server.unsupported" = "Reached the server (it can’t verify tokens).";
+"app.server.plainHTTP" = "This server uses HTTP. Enable Allow HTTP if you trust the network.";
+"app.server.needsURL" = "Enter the server’s URL first.";
+"app.server.needsToken" = "Save a token first.";
+"app.server.unreachable" = "Couldn’t reach the server: %1$@";
+"app.server.localNetworkHint" = "macOS may be blocking Linked Gate AIR from your local network. Allow it in System Settings → Privacy & Security → Local Network, then test again.";
+
+/* ---- Playback helper (the part that watches Music). %1$d is an exit status, %1$@ a path or system message ---- */
+"source.helperMissing" = "The playback helper is missing from the app.";
+"source.selfTestFailed" = "The playback helper’s self-test failed (exit %1$d). macOS may have blocked it.";
+"source.cannotRun" = "Can’t run %1$@";
+"source.couldNotStart" = "Couldn’t start the playback helper: %1$@";
+"source.exited" = "The playback helper stopped (status %1$d). Restarting…";
+
+/* ---- Estimated times ---- */
+"listen.time.estimated" = "About %1$@";
+

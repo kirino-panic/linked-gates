@@ -1,16 +1,16 @@
-# App/ (Xcode shells)
+# App/ (Xcode shell)
 
-Two thin app targets over the Swift package one level up; all logic lives there (`AppCore` in `MelodiniqCore`, screens in `MelodiniqUI`, ...).
+One thin macOS app target over the Swift package one level up; all logic lives there (`AppCore` in `AIRCore`, screens in `AIRUI`, ...).
 The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen) and is not committed.
 
 | Path | What |
 |---|---|
-| `project.yml` | Targets `Melodiniq` (macOS menu-bar app) and `MelodiniqPhone` (iPhone app); same App ID for both (decision 28) |
-| `Sources/` | Mac shell: `MelodiniqApp`, `AppController` (menu bar, launch at login, the `--open-history` / `--probe-*` developer flags) |
-| `iOS/` | iPhone shell: `PhoneController` (system-player source, play-count provider, catch-up trigger) and its `Info.plist` |
-| `Base.xcconfig` | Ad-hoc signing defaults; includes the untracked `Local.xcconfig` (copy `Local.xcconfig.example`: bundle ID, team, signing style) |
-| `Melodiniq.entitlements` | Empty: MusicKit needs no entitlement. iCloud/CloudKit entitlements are added only if sync is built (on hold, decision 33; docs/CROSS_DEVICE.md §8) |
+| `project.yml` | Target `LinkedGateAIR` (macOS menu-bar app, product `Linked Gate AIR.app`) |
+| `Sources/` | Mac shell: `LinkedGateAIRApp`, `AppController` (menu bar, launch at login, the `--open-history` / `--probe-*` developer flags) |
+| `Base.xcconfig` | Ad-hoc signing defaults with a placeholder bundle ID; includes the untracked `Local.xcconfig` |
+| `Local.xcconfig.example` | Copy to `Local.xcconfig` and put **your own** bundle ID and team in it (docs/DEVELOPMENT.md, "Signing with your own account") |
+| `LinkedGateAIR.entitlements` | Empty: MusicKit needs no entitlement |
 
 Setup, building, signing, releasing and verifying UI: [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md).
 
-UI layout and copy conventions: [AGENTS.md](../AGENTS.md#ui-conventions-for-future-agents). iPhone settings and onboarding use platform-specific presentation in `Sources/MelodiniqUI/PhoneSettings.swift` and `OnboardingView.swift`; keep account and playback logic behind `AppCore` / `AccountsActions`.
+UI layout and copy conventions: [AGENTS.md](../AGENTS.md#ui-conventions-for-future-agents). Keep account and playback logic behind `AppCore` / `AccountsActions`.

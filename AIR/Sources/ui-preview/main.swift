@@ -2,9 +2,9 @@
 // Usage: ui-preview [output-directory]   (default ./ui-snapshots)
 import AppKit
 import SwiftUI
-import MelodiniqUI
-import MelodiniqCore
-import MelodiniqStrings
+import AIRUI
+import AIRCore
+import AIRStrings
 
 let outDir = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "ui-snapshots")
 try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
@@ -54,7 +54,7 @@ final class OffscreenWindow: NSWindow {
         let controller = NSHostingController(rootView: content)
         let window = OffscreenWindow(contentViewController: controller)
         window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
-        window.title = "Melodiniq History"
+        window.title = "Linked Gate AIR History"
         window.titleVisibility = .hidden        // the app uses .windowToolbarStyle(.unified(showsTitle: false))
         window.appearance = appearance
         window.setContentSize(size)
@@ -88,8 +88,8 @@ final class OffscreenWindow: NSWindow {
 }
 
 @MainActor func run() {
-    let defaults = UserDefaults(suiteName: "melodiniq.preview")!
-    defaults.removePersistentDomain(forName: "melodiniq.preview")
+    let defaults = UserDefaults(suiteName: "linkedgates.air.preview")!
+    defaults.removePersistentDomain(forName: "linkedgates.air.preview")
     let settings = AppSettings(defaults: defaults)
     settings.listenBrainzURL = "http://100.64.0.10:8000"; settings.allowPlainHTTP = true
     let ready = MockAccounts()
@@ -108,13 +108,13 @@ final class OffscreenWindow: NSWindow {
     snapshotWindow("history-window", size: CGSize(width: 780, height: 420), HistoryView(model: PreviewData.model()))
     snapshot("settings-general", SettingsView(settings: settings, accounts: ready))
     snapshot("settings-accounts", SettingsView(settings: settings, accounts: ready, initialTab: .accounts))
-    let lanDefaults = UserDefaults(suiteName: "melodiniq.preview4")!
-    lanDefaults.removePersistentDomain(forName: "melodiniq.preview4")
+    let lanDefaults = UserDefaults(suiteName: "linkedgates.air.preview4")!
+    lanDefaults.removePersistentDomain(forName: "linkedgates.air.preview4")
     let lanSettings = AppSettings(defaults: lanDefaults)
     lanSettings.listenBrainzURL = "http://192.0.2.10:9078"; lanSettings.allowPlainHTTP = true
-    let blocked = ServerCheck("Couldn’t reach the server: The Internet connection appears to be offline. [NSURLErrorDomain -1009]\n\nmacOS may be blocking Melodiniq from your local network. Allow it in System Settings → Privacy & Security → Local Network, then test again.", ok: false)
+    let blocked = ServerCheck("Couldn’t reach the server: The Internet connection appears to be offline. [NSURLErrorDomain -1009]\n\nmacOS may be blocking Linked Gate AIR from your local network. Allow it in System Settings → Privacy & Security → Local Network, then test again.", ok: false)
     snapshot("settings-server-error", SettingsView(settings: lanSettings, accounts: ready, initialTab: .accounts, previewServerResult: blocked))
-    snapshot("settings-accounts-empty", SettingsView(settings: AppSettings(defaults: UserDefaults(suiteName: "melodiniq.preview2")!), accounts: MockAccounts(setup: SetupStatus()), initialTab: .accounts))
+    snapshot("settings-accounts-empty", SettingsView(settings: AppSettings(defaults: UserDefaults(suiteName: "linkedgates.air.preview2")!), accounts: MockAccounts(setup: SetupStatus()), initialTab: .accounts))
     for step in 0..<4 { snapshot("onboarding-\(step)", OnboardingView(settings: settings, accounts: ready, initialStep: step, onFinish: {})) }
 }
 MainActor.assumeIsolated { run() }

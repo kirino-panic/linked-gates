@@ -1,6 +1,6 @@
-name: Melodiniq
+name: LinkedGateAIR
 options:
-  bundleIdPrefix: app.melodiniq
+  bundleIdPrefix: com.example
   deploymentTarget:
     macOS: "15.0"
   createIntermediateGroups: true
@@ -12,10 +12,10 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     ENABLE_HARDENED_RUNTIME: YES
 packages:
-  Melodiniq:
+  AIR:
     path: ..
 targets:
-  Melodiniq:
+  LinkedGateAIR:
     type: application
     platform: macOS
     sources:
@@ -25,47 +25,48 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Melodiniq
+        CFBundleDisplayName: Linked Gate AIR
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSUIElement: true
         LSMinimumSystemVersion: "15.0"
-        NSHumanReadableCopyright: "Melodiniq"
-        NSLocalNetworkUsageDescription: "Melodiniq sends your scrobbles to the server you choose, which may be on your local network."
-        NSAppleMusicUsageDescription: "Melodiniq looks up each song you play in Apple Music to find its exact catalog ID, so your scrobbles are accurate."
+        NSHumanReadableCopyright: "Linked Gate AIR"
+        NSLocalNetworkUsageDescription: "Linked Gate AIR sends your scrobbles to the server you choose, which may be on your local network."
+        NSAppleMusicUsageDescription: "Linked Gate AIR looks up each song you play in Apple Music to find its exact catalog ID, so your scrobbles are accurate."
         # The app only talks to Apple's HTTPS APIs and to the server the user configures. Plain http is refused in code
         # unless the user explicitly allows that exact host (e.g. a Tailscale machine), so ATS is relaxed for user-chosen servers.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     entitlements:
-      path: Melodiniq.entitlements
+      path: LinkedGateAIR.entitlements
       properties: {}
-    # Bundle ID, team and signing come from Base.xcconfig, which includes your untracked Local.xcconfig (see Local.xcconfig.example).
+    # Bundle ID, team and signing are yours: they come from Base.xcconfig, which includes your untracked Local.xcconfig
+    # (see Local.xcconfig.example and docs/DEVELOPMENT.md). Nothing in the repo names a team or certificate.
     configFiles:
       Debug: Base.xcconfig
       Release: Base.xcconfig
     settings:
       base:
-        PRODUCT_NAME: Melodiniq
+        PRODUCT_NAME: "Linked Gate AIR"
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
-      - package: Melodiniq
-        product: MelodiniqStrings
-      - package: Melodiniq
+      - package: AIR
+        product: AIRStrings
+      - package: AIR
         product: MusicKitBridge
-      - package: Melodiniq
-        product: MelodiniqCore
-      - package: Melodiniq
-        product: MelodiniqUI
-      - package: Melodiniq
+      - package: AIR
+        product: AIRCore
+      - package: AIR
+        product: AIRUI
+      - package: AIR
         product: AdapterSource
-      - package: Melodiniq
+      - package: AIR
         product: Tracker
-      - package: Melodiniq
+      - package: AIR
         product: ISRCResolver
-      - package: Melodiniq
+      - package: AIR
         product: MusicUser
-      - package: Melodiniq
+      - package: AIR
         product: Pipeline
     postBuildScripts:
       - name: Bundle playback helper

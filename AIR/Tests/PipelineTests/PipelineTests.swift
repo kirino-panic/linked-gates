@@ -352,7 +352,7 @@ final class ListenBrainzSubmitterTests: XCTestCase {
     }
 
     func testAllowedHostsParsing() {
-        XCTAssertEqual(ListenBrainzSubmitter.allowedHTTPHosts(["MELODINIQ_LB_ALLOW_HTTP_HOST": " a.ts.net , 100.1.2.3,,"]), ["a.ts.net", "100.1.2.3"])
+        XCTAssertEqual(ListenBrainzSubmitter.allowedHTTPHosts(["LGAIR_LB_ALLOW_HTTP_HOST": " a.ts.net , 100.1.2.3,,"]), ["a.ts.net", "100.1.2.3"])
         XCTAssertTrue(ListenBrainzSubmitter.allowedHTTPHosts([:]).isEmpty)
     }
 
@@ -453,7 +453,7 @@ final class PipelineSubmitErrorTests: XCTestCase {
         try await p.enqueue(track: t(1), listenedAt: clock.t, played: 50)
         let r = await p.processDue()
         XCTAssertTrue(r[0].outcome.contains("rejected the ListenBrainz token"))
-        XCTAssertTrue(r[0].outcome.contains("melodiniq-auth listenbrainz"))
+        XCTAssertTrue(r[0].outcome.contains("air-auth listenbrainz"))
         clock.advance(31)
         let again = await p.processDue(); XCTAssertEqual(again.map(\.outcome), ["submitted (ISRC I1)"])   // fixed token → goes through
         XCTAssertEqual(sub.attempts, ["T1", "T1"])
@@ -554,8 +554,8 @@ final class ListenBrainzReaderTests: XCTestCase {
     {"payload":{"count":2,"latest_listen_ts":1791405130,"user_id":"alice","listens":[
       {"listened_at":1791405130,"recording_msid":"aaaa-1","track_metadata":{"artist_name":"Artist J","track_name":"Song P",
         "release_name":"Album K","additional_info":{"isrc":"JPU902202007","apple_music_id":"1474354201","duration_ms":275614,
-        "submission_client":"melodiniq","melodiniq_timing":"estimated","artist_mbids":["x","y"]}}},
-      {"listened_at":1791404768,"recording_msid":"bbbb-2","track_metadata":{"artist_name":"onoken & owl*tree","track_name":"Melodiniq"}}]}}
+        "submission_client":"Linked Gate AIR","linkedgate_air_timing":"estimated","artist_mbids":["x","y"]}}},
+      {"listened_at":1791404768,"recording_msid":"bbbb-2","track_metadata":{"artist_name":"onoken & owl*tree","track_name":"Song R"}}]}}
     """
 
     func testBuildsAnAuthenticatedWindowQuery() async throws {
@@ -590,7 +590,7 @@ final class ListenBrainzReaderTests: XCTestCase {
         XCTAssertEqual(listens.map(\.listenedAt), [1791405130, 1791404768])               // newest first, as the API returns them
         XCTAssertEqual(listens[0].recordingMSID, "aaaa-1")
         XCTAssertEqual(listens[0].additionalInfo["apple_music_id"], "1474354201")           // a key ListenBrainz itself does not define
-        XCTAssertEqual(listens[0].additionalInfo["melodiniq_timing"], "estimated")
+        XCTAssertEqual(listens[0].additionalInfo["linkedgate_air_timing"], "estimated")
         XCTAssertEqual(listens[0].additionalInfo["duration_ms"], "275614")                  // numbers are stringified
         XCTAssertNil(listens[0].additionalInfo["artist_mbids"])                              // non-scalars are skipped
         XCTAssertTrue(listens[1].additionalInfo.isEmpty)                                     // a listen without additional_info is fine
@@ -638,10 +638,10 @@ final class ListenIdentityTests: XCTestCase {
         let uuid = try await r.pipeline.recentListens()[0].uuid
         await r.pipeline.processDue()
         let i = r.sub.info(0)
-        XCTAssertEqual(i["melodiniq_listen_id"] as? String, uuid.uuidString)
-        XCTAssertEqual(i["melodiniq_origin_device"] as? String, r.store.deviceID)
-        XCTAssertEqual(i["melodiniq_provenance"] as? String, "live")
-        XCTAssertEqual(i["melodiniq_timing"] as? String, "exact")
+        XCTAssertEqual(i["linkedgate_air_listen_id"] as? String, uuid.uuidString)
+        XCTAssertEqual(i["linkedgate_air_origin_device"] as? String, r.store.deviceID)
+        XCTAssertEqual(i["linkedgate_air_provenance"] as? String, "live")
+        XCTAssertEqual(i["linkedgate_air_timing"] as? String, "exact")
     }
 
     func testReconstructedEstimateIsStoredAndSubmittedAsSuch() async throws {
@@ -652,7 +652,7 @@ final class ListenIdentityTests: XCTestCase {
         XCTAssertEqual(row.provenance, .reconstructed)
         XCTAssertEqual(row.timing, .estimated)
         await r.pipeline.processDue()
-        XCTAssertEqual(r.sub.info(0)["melodiniq_timing_method"] as? String, "history-first-seen")
+        XCTAssertEqual(r.sub.info(0)["linkedgate_air_timing_method"] as? String, "history-first-seen")
     }
 
     func testEnqueueingTheSameUUIDTwiceKeepsOneRow() async throws {

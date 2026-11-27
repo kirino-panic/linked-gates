@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds the mediaremote-adapter helper (framework + self-test client) for bundling into the app.
 # Output: build/adapter/{bin/mediaremote-adapter.pl, build/MediaRemoteAdapter.framework, build/MediaRemoteAdapterTestClient}
-# The app's build phase copies this directory into Melodiniq.app/Contents/Resources/adapter and re-signs it.
+# The app's build phase copies this directory into Linked Gate AIR.app/Contents/Resources/adapter and re-signs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=vendor/mediaremote-adapter

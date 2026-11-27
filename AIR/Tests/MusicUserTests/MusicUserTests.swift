@@ -98,34 +98,34 @@ final class AuthRoutesTests: XCTestCase {
     }
 
     func testAcceptsTokenWithNonce() {
-        let (resp, token) = routes.handle(req("POST", "/token", extra: ["x-melodiniq-nonce": "NONCE", "origin": "http://localhost:5555"], body: #"{"token":"MUT"}"#))
+        let (resp, token) = routes.handle(req("POST", "/token", extra: ["x-lgair-nonce": "NONCE", "origin": "http://localhost:5555"], body: #"{"token":"MUT"}"#))
         XCTAssertEqual(resp.status, 200); XCTAssertEqual(token, "MUT")
     }
 
     func testRejectsWrongOrMissingNonce() {
-        XCTAssertNil(routes.handle(req("POST", "/token", extra: ["x-melodiniq-nonce": "nope"], body: #"{"token":"MUT"}"#)).token)
+        XCTAssertNil(routes.handle(req("POST", "/token", extra: ["x-lgair-nonce": "nope"], body: #"{"token":"MUT"}"#)).token)
         XCTAssertEqual(routes.handle(req("POST", "/token", body: #"{"token":"MUT"}"#)).response.status, 403)
     }
 
     func testRejectsForeignHostAndOrigin() {
         XCTAssertEqual(routes.handle(req("GET", "/", host: "evil.example:5555")).response.status, 403)       // DNS rebinding
         XCTAssertEqual(routes.handle(req("GET", "/", host: "localhost:9999")).response.status, 403)
-        let cross = routes.handle(req("POST", "/token", extra: ["x-melodiniq-nonce": "NONCE", "origin": "https://evil.example"], body: #"{"token":"MUT"}"#))
+        let cross = routes.handle(req("POST", "/token", extra: ["x-lgair-nonce": "NONCE", "origin": "https://evil.example"], body: #"{"token":"MUT"}"#))
         XCTAssertNil(cross.token); XCTAssertEqual(cross.response.status, 403)
     }
 
     func testRejectsMalformedBodiesAndUnknownRoutes() {
         for body in ["", "not json", #"{"token":""}"#, #"{"nope":1}"#] {
-            XCTAssertEqual(routes.handle(req("POST", "/token", extra: ["x-melodiniq-nonce": "NONCE"], body: body)).response.status, 400)
+            XCTAssertEqual(routes.handle(req("POST", "/token", extra: ["x-lgair-nonce": "NONCE"], body: body)).response.status, 400)
         }
         XCTAssertEqual(routes.handle(req("GET", "/other")).response.status, 404)
     }
 
     func testHTTPParsingWaitsForFullBody() {
-        let head = "POST /token HTTP/1.1\r\nHost: localhost:5555\r\nContent-Length: 15\r\nX-Melodiniq-Nonce: N\r\n\r\n"
+        let head = "POST /token HTTP/1.1\r\nHost: localhost:5555\r\nContent-Length: 15\r\nX-LGAIR-Nonce: N\r\n\r\n"
         XCTAssertNil(LocalAuthServer.parse(Data((head + #"{"token""#).utf8)))
         let full = LocalAuthServer.parse(Data((head + #"{"token":"abc"}"#).utf8))
-        XCTAssertEqual(full?.method, "POST"); XCTAssertEqual(full?.headers["x-melodiniq-nonce"], "N")
+        XCTAssertEqual(full?.method, "POST"); XCTAssertEqual(full?.headers["x-lgair-nonce"], "N")
         XCTAssertEqual(String(decoding: full!.body, as: UTF8.self), #"{"token":"abc"}"#)
     }
 }
@@ -138,13 +138,13 @@ final class TokenStoreTests: XCTestCase {
 
     func testEnvOverridesStoreAndMissingThrows() throws {
         let s = InMemoryUserTokenStore(token: "stored")
-        XCTAssertEqual(try UserToken.resolve(env: ["MELODINIQ_AM_USER_TOKEN": "fromenv"], store: s), "fromenv")
+        XCTAssertEqual(try UserToken.resolve(env: ["LGAIR_AM_USER_TOKEN": "fromenv"], store: s), "fromenv")
         XCTAssertEqual(try UserToken.resolve(env: [:], store: s), "stored")
         XCTAssertThrowsError(try UserToken.resolve(env: [:], store: InMemoryUserTokenStore())) { XCTAssertEqual($0 as? MusicUserError, .noUserToken) }
     }
 
     func testKeychainRoundTrip() throws {
-        let s = KeychainUserTokenStore(service: "com.melodiniq.test.\(UUID().uuidString)", account: "t")
+        let s = KeychainUserTokenStore(service: "linkedgates.air.test.\(UUID().uuidString)", account: "t")
         do { try s.save("secret") } catch { throw XCTSkip("Keychain unavailable in this environment: \(error)") }
         defer { try? s.delete() }
         XCTAssertEqual(try s.load(), "secret")

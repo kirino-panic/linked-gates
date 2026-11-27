@@ -193,21 +193,21 @@ final class ISRCResolverTests: XCTestCase {
 
     func testEnvironmentConfigReportsMissingVars() {
         XCTAssertThrowsError(try ISRCResolver.fromEnvironment([:])) {
-            XCTAssertEqual($0 as? ISRCError, .config("missing env var MELODINIQ_AM_KEY_PATH (or APPLE_MUSIC_KEY_PATH)"))
+            XCTAssertEqual($0 as? ISRCError, .config("missing env var LGAIR_AM_KEY_PATH (or APPLE_MUSIC_KEY_PATH)"))
         }
     }
 
-    func testEnvironmentReadsMelodiniqPrefixFirstThenFallsBack() throws {
+    func testEnvironmentReadsAIRPrefixFirstThenFallsBack() throws {
         let key = P256.Signing.PrivateKey()
         let path = NSTemporaryDirectory() + "key-\(UUID().uuidString).p8"
         try key.pemRepresentation.write(toFile: path, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: path) }
-        // Melodiniq-prefixed path/key id, fallback-prefixed team id → both prefixes are honoured.
+        // LGAIR_-prefixed path/key id, fallback-prefixed team id → both prefixes are honoured.
         XCTAssertNoThrow(try ISRCResolver.fromEnvironment([
-            "MELODINIQ_AM_KEY_PATH": path, "MELODINIQ_AM_KEY_ID": "K", "APPLE_MUSIC_TEAM_ID": "T", "ISRC_CACHE_PATH": ":memory:",
-            "MELODINIQ_AM_CACHE_PATH": ":memory:"]))
-        XCTAssertThrowsError(try ISRCResolver.fromEnvironment(["MELODINIQ_AM_KEY_PATH": path, "MELODINIQ_AM_KEY_ID": "K"])) {
-            XCTAssertEqual($0 as? ISRCError, .config("missing env var MELODINIQ_AM_TEAM_ID (or APPLE_MUSIC_TEAM_ID)"))
+            "LGAIR_AM_KEY_PATH": path, "LGAIR_AM_KEY_ID": "K", "APPLE_MUSIC_TEAM_ID": "T", "ISRC_CACHE_PATH": ":memory:",
+            "LGAIR_AM_CACHE_PATH": ":memory:"]))
+        XCTAssertThrowsError(try ISRCResolver.fromEnvironment(["LGAIR_AM_KEY_PATH": path, "LGAIR_AM_KEY_ID": "K"])) {
+            XCTAssertEqual($0 as? ISRCError, .config("missing env var LGAIR_AM_TEAM_ID (or APPLE_MUSIC_TEAM_ID)"))
         }
     }
 }

@@ -6,9 +6,8 @@ vendor/
 .env
 .DS_Store
 build/
-App/Melodiniq.xcodeproj/
+App/LinkedGateAIR.xcodeproj/
 ui-snapshots/
 App/Local.xcconfig
 .swiftpm/
 xcuserdata/
-Tools/IOSPlaybackSpike/IOSPlaybackSpike.xcodeproj/

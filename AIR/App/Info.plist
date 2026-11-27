@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Melodiniq</string>
+	<string>Linked Gate AIR</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -30,10 +30,10 @@
 		<true/>
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>Melodiniq looks up each song you play in Apple Music to find its exact catalog ID, so your scrobbles are accurate.</string>
+	<string>Linked Gate AIR looks up each song you play in Apple Music to find its exact catalog ID, so your scrobbles are accurate.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Melodiniq</string>
+	<string>Linked Gate AIR</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Melodiniq sends your scrobbles to the server you choose, which may be on your local network.</string>
+	<string>Linked Gate AIR sends your scrobbles to the server you choose, which may be on your local network.</string>
 </dict>
 </plist>

@@ -79,22 +79,22 @@ public struct ListenBrainzSubmitter: Submitter {
         }
     }
 
-    /// Hosts allowed over plain http: comma-separated `MELODINIQ_LB_ALLOW_HTTP_HOST`.
+    /// Hosts allowed over plain http: comma-separated `LGAIR_LB_ALLOW_HTTP_HOST`.
     public static func allowedHTTPHosts(_ env: [String: String] = ProcessInfo.processInfo.environment) -> Set<String> {
-        Set((env["MELODINIQ_LB_ALLOW_HTTP_HOST"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+        Set((env["LGAIR_LB_ALLOW_HTTP_HOST"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
     }
 
     /// True when this server is reached over plain http (so callers can say so out loud).
     public var usesPlainHTTP: Bool { baseURL.scheme?.lowercased() == "http" }
 
-    /// Settings: `MELODINIQ_LB_URL` (required), token from `MELODINIQ_LB_TOKEN`, else the Keychain item written by `melodiniq-auth listenbrainz`.
-    public static let keychainService = "com.melodiniq.listenbrainz"
+    /// Settings: `LGAIR_LB_URL` (required), token from `LGAIR_LB_TOKEN`, else the Keychain item written by `air-auth listenbrainz`.
+    public static let keychainService = "linkedgates.air.listenbrainz"
 }
 
 // MARK: reading listens back (diagnostics)
 
 /// A listen as the server returns it. `additionalInfo` keeps scalar values only (strings, numbers, bools), stringified: enough to
-/// read our own keys (`isrc`, `apple_music_id`, `melodiniq_*`) back without carrying arbitrary JSON around.
+/// read our own keys (`isrc`, `apple_music_id`, `linkedgate_air_*`) back without carrying arbitrary JSON around.
 public struct RemoteListen: Equatable, Sendable {
     public var listenedAt: Int
     public var recordingMSID: String?

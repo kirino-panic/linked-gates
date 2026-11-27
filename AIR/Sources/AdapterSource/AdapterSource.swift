@@ -1,8 +1,8 @@
 #if os(macOS)
 import Foundation
-import MelodiniqStrings
+import AIRStrings
 import Tracker
-import MelodiniqCore
+import AIRCore
 
 /// Playback from Music.app via mediaremote-adapter (Apple-signed /usr/bin/perl loads our helper framework and streams JSON).
 /// Owns the process (restarts it if it exits), the normalizer, the 1s heartbeat, and an optional replayable recording.

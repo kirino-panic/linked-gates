@@ -6,9 +6,9 @@ import Tracker
 import ISRCResolver
 import MusicUser
 import Pipeline
-import MelodiniqCore
-import MelodiniqUI
-import MelodiniqStrings
+import AIRCore
+import AIRUI
+import AIRStrings
 import MusicKitBridge
 import AdapterSource
 
@@ -28,7 +28,7 @@ final class AppController: AccountsActions {
     private var launchAtLoginState = SMAppService.mainApp.status == .enabled
 
     @ObservationIgnored private var onboardingWindow: NSWindow?
-    @ObservationIgnored private let log = Logger(subsystem: "app.melodiniq", category: "app")
+    @ObservationIgnored private let log = Logger(subsystem: "linkedgates.air", category: "app")
     @ObservationIgnored private var supportDirectory: URL { core.supportDirectory }
 
     init() {
@@ -81,7 +81,7 @@ final class AppController: AccountsActions {
         }
     }
 
-    /// Developer diagnostic (`Melodiniq --probe-listenbrainz`): READ-ONLY questions about the configured server, answered from its own responses:
+    /// Developer diagnostic (`"Linked Gate AIR" --probe-listenbrainz`): READ-ONLY questions about the configured server, answered from its own responses:
     /// are our custom `additional_info` keys returned, does it store a listen submitted twice once or twice, how do `max_ts` / `min_ts` behave, is reading public?
     /// Makes only GET requests. The report holds counts and timestamps, not track titles.
     private func probeListenBrainz() async {
@@ -103,7 +103,7 @@ final class AppController: AccountsActions {
             func has(_ k: String) -> Int { listens.filter { $0.additionalInfo[k] != nil }.count }
             lines.append("with `apple_music_id` (a key ListenBrainz does not define): \(has("apple_music_id"))")
             lines.append("with `isrc`: \(has("isrc"))   with `duration_ms`: \(has("duration_ms"))   with `origin_url`: \(has("origin_url"))")
-            lines.append("with `submission_client` = melodiniq: \(listens.filter { $0.additionalInfo["submission_client"] == "melodiniq" }.count)")
+            lines.append("with `submission_client` = Linked Gate AIR: \(listens.filter { $0.additionalInfo["submission_client"] == ListenBrainzPayload.clientName }.count)")
 
             // 2) Duplicates: two listens were each submitted twice (same listened_at, same track) by an earlier bug. Stored once or twice?
             let groups = Dictionary(grouping: listens, by: { "\($0.listenedAt)|\($0.trackName)" })
@@ -134,7 +134,7 @@ final class AppController: AccountsActions {
         finish()
     }
 
-    /// Developer diagnostic (`Melodiniq --probe-keychain [--cleanup]`): does the app trust the Keychain item it created, across rebuilds?
+    /// Developer diagnostic (`"Linked Gate AIR" --probe-keychain [--cleanup]`): does the app trust the Keychain item it created, across rebuilds?
     /// A permission prompt would stall the read, so the elapsed time is part of the verdict.
     private func probeKeychain(cleanup: Bool) async {
         let store = KeychainUserTokenStore(service: "\(Bundle.main.bundleIdentifier ?? "app").probe", account: "probe")
@@ -154,7 +154,7 @@ final class AppController: AccountsActions {
         try? (old + report + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Developer diagnostic (`Melodiniq --probe-musickit`): runs the native connect + lookup and writes the verbose outcome to the log
+    /// Developer diagnostic (`"Linked Gate AIR" --probe-musickit`): runs the native connect + lookup and writes the verbose outcome to the log
     /// and to Application Support, so a signed build can be checked without clicking through Settings.
     private func probeMusicKit() async {
         let before = String(describing: MusicAuthorizationStatusDescription.current)

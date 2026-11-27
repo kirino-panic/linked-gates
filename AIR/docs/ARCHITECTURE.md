@@ -6,18 +6,16 @@ Music.app
   │  MediaRemote, reached through Apple's signed /usr/bin/perl loading our helper framework (private-API workaround; macOS direct-download edition only)
   ▼
 AdapterSource  ── JSON lines ──▶ AdapterNormalizer ──▶ PlaybackEvent stream        (+ a 1 s heartbeat `.position`, owned by the source)
-(iPhone: SystemPlayerSource ── PlayerSnapshot ──▶ SystemPlayerNormalizer ──▶ the same PlaybackEvent stream)
                                                           │
-MelodiniqEngine (actor)                                   ▼
+AIREngine (actor)                                   ▼
    PlaybackTracker (pure) ──▶ TrackerOutput: playingNow(track) | listen(track, startedAt, playedSeconds)
         │ playingNow ─▶ ScrobblePipeline.playingNow   (real time, best effort, never queued)
         │ listen ─────▶ ScrobblePipeline.enqueue ─▶ SQLite queue ─▶ processDue loop ─▶ ListenResolver ─▶ Submitter ─▶ ListenBrainz-compatible server
-   catch-up (optional, iPhone): play-count diffs ─▶ reconstructed listens ─▶ the same queue
         ▼
    EngineEvent stream ─▶ EngineModel (@MainActor @Observable) ─▶ SwiftUI (popover, history, settings, onboarding)
 ```
-An edition replaces only the top box with another `PlaybackSource` (the iPhone app uses `SystemPlayerSource`; a Mac App Store build would need a public-API one).
-Everything below `PlaybackEvent` is shared. The iOS normalizer and catch-up are described in [CROSS_DEVICE.md](CROSS_DEVICE.md) §2 and §7.
+An edition replaces only the top box with another `PlaybackSource` (a Mac App Store build would need a public-API one; the shelved iPhone app on the
+`ios-shelved` branch used `SystemPlayerSource`). Everything below `PlaybackEvent` is platform-neutral.
 
 ## Playback events (`Tracker/Models.swift`)
 `trackChanged(TrackInfo, at, position, rate, cause)` · `trackUpdated(TrackInfo)` · `position(at, position, rate)` · `rateChanged(at, position, rate)` · `seek(at, from, to)`.
@@ -46,7 +44,7 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
 
 ## Pipeline (`Pipeline`)
 - **Catalog identifiers:** besides `isrc` and `apple_music_id`, `origin_url` is the catalog song's own URL, in album form (`/album/<name>/<albumid>?i=<songid>`), so a server can read both IDs from it; `https://music.apple.com/song/<id>` is used only if the catalog gives no URL. Keys with no value are left out. `submission_client_version` is the app's version. A listen with a catalog song carries `upc` (the album's barcode), `apple_music_album_id` and `apple_music_artist_ids` in `additional_info`. Album ID and UPC are omitted if the song names more than one album. A transient lookup failure keeps the listen queued. Forwarders may drop these keys (FINDINGS: Multi-Scrobbler forwards a fixed set).
-- **Listen identity:** every row has a `uuid`, origin device, provenance (`live`/`reconstructed`) and timing (`exact`/`estimated`); submitted listens carry `melodiniq_*` keys in `additional_info` ([CROSS_DEVICE.md](CROSS_DEVICE.md) §1).
+- **Listen identity:** every row has a `uuid`, origin device, provenance (`live`/`reconstructed`) and timing (`exact`/`estimated`); submitted listens carry `linkedgate_air_*` keys in `additional_info`. The Mac only produces `live`/`exact` listens; `reconstructed`/`estimated` exist so a rebuilt listen can never be presented as exact.
 - **Queue** (`pending_listens` in `pipeline.sqlite`): states `pending → sending → done | skipped | failed`. A listen is claimed with a compare-and-set
   (`state='sending'`) before it is sent; claims expire after 5 minutes (crash recovery). `processDue()` allows **one pass at a time per process** (actor reentrancy at
   every `await` once produced duplicate scrobbles) and re-runs if called mid-pass.
@@ -64,21 +62,23 @@ All of this is evidenced in [FINDINGS.md](../FINDINGS.md) and replayed by the fi
 ## Apple Music access
 - `RequestAuthorizer` makes credentials pluggable: `NativeAuthorizer` adds nothing (MusicKit attaches the developer and user tokens), `JWTAuthorizer` signs from a `.p8` (CLI).
 - `MusicKitTransport` sends `URLRequest`s through `MusicDataRequest`; on API errors it returns `error.originalResponse` so status handling is identical to plain HTTP.
-- `AppleMusicAccess` (in `MelodiniqCore`) bundles `isAuthorized`, `storefront`, transport and authorizer: the seam tests use instead of real MusicKit.
+- `AppleMusicAccess` (in `AIRCore`) bundles `isAuthorized`, `storefront`, transport and authorizer: the seam tests use instead of real MusicKit.
 - Verified on a development-signed **and** a Developer ID-signed, non-sandboxed build: no provisioning profile and no entitlements are required **for MusicKit** (anything with restricted entitlements, such as iCloud/CloudKit, would need a profile), only the
   MusicKit App Service on the identifier and the `NSAppleMusicUsageDescription` Info.plist string.
 
 ## Settings, secrets, state on disk
-- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `catchUpEnabled` (off by default), `checkOtherScrobblers`, `otherScrobblersUser`, `otherScrobblersWaitMinutes`, `finishedOnboarding`, `settingsPane` (the Mac Settings pane to reopen on). `Secrets`: only the server token (Keychain, app-namespaced).
+- `AppSettings` (UserDefaults): `submitUnmatched`, `listenBrainzURL`, `allowPlainHTTP`, `finishedOnboarding`, `settingsPane` (the Mac Settings pane to reopen on). `Secrets`: only the server token (Keychain, app-namespaced).
 - `SettingsConfiguration.make` builds an `EngineConfiguration` from settings + Keychain (the CLI builds the same from env via `EnvironmentConfiguration`).
-- `~/Library/Application Support/melodiniq/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), and `isrc.sqlite`.
+- `~/Library/Application Support/Linked Gate AIR/`: `pipeline.sqlite` (queue + match cache), `library-index.json` (24 h), and `isrc.sqlite`.
 
 ## UI layering
-`MelodiniqUI` views take an `EngineModel` and an `AccountsActions` (implemented by the app, mocked by `MockAccounts`), so they render from sample data
-(`PreviewData`) and are portable. `AppCore` (`MelodiniqCore`) owns the engine, restarts it (debounced) when settings change, and implements the actions; the Mac `AppController` and the iPhone `PhoneController` add only platform pieces (menu bar, launch at login, the probe flags; the iOS source and play-count provider).
+`AIRUI` views take an `EngineModel` and an `AccountsActions` (implemented by the app, mocked by `MockAccounts`), so they render from sample data
+(`PreviewData`). `AppCore` (`AIRCore`) owns the engine, restarts it (debounced) when settings change, and implements the actions; the Mac `AppController` adds only
+app pieces (menu bar, launch at login, the probe flags).
 
 ## Distribution
-- **Direct download (Developer ID):** the first shipping target (decision 12). Verified end to end: MusicKit tokens, the bundled helper, notarization and stapling (`scripts/release.sh`).
+- **Direct download (Developer ID):** the shipping target (decision 12). Verified end to end: MusicKit tokens, the bundled helper, notarization and stapling (`scripts/release.sh`).
+  Whoever builds it signs it with their own Apple Developer account (decision 36); the repository carries no signing identity.
 - **Mac App Store:** the perl-loaded helper is a private-API workaround and needs a non-sandboxed app, so a store build needs a different `PlaybackSource` built on public APIs
   (expected to be less accurate: no loop counter). Unbuilt.
-- **iOS:** the iPhone app (`MelodiniqPhone`) runs as a development build on the owner's iPhone. No public API delivers Music.app track changes to a suspended app, so exact live capture works only while the process is alive; the rest is flagged catch-up. How it is distributed (and whether it may keep itself alive) is an open owner decision ([PORTABILITY.md §7.2](PORTABILITY.md)).
+- **iOS:** shelved (decision 35). The iPhone app, its system-player source and catch-up are on the `ios-shelved` branch.

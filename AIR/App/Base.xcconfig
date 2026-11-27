@@ -1,5 +1,5 @@
 // Defaults: ad-hoc signed, placeholder identifier (fine for building, but native MusicKit needs a real signed identity).
-PRODUCT_BUNDLE_IDENTIFIER = app.melodiniq.Melodiniq
+PRODUCT_BUNDLE_IDENTIFIER = com.example.LinkedGateAIR
 DEVELOPMENT_TEAM =
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -

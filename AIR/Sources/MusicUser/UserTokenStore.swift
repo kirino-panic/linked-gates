@@ -30,7 +30,7 @@ public struct KeychainUserTokenStore: UserTokenStore {
     public let service: String
     public let account: String
 
-    public init(service: String = "com.melodiniq.musickit", account: String = "music-user-token") {
+    public init(service: String = "linkedgates.air.musickit", account: String = "music-user-token") {
         self.service = service; self.account = account
     }
 
@@ -103,10 +103,10 @@ public final class InMemoryUserTokenStore: UserTokenStore, @unchecked Sendable {
 }
 
 public enum UserToken {
-    /// `MELODINIQ_AM_USER_TOKEN` (or `APPLE_MUSIC_USER_TOKEN`) overrides the Keychain, for debugging.
+    /// `LGAIR_AM_USER_TOKEN` (or `APPLE_MUSIC_USER_TOKEN`) overrides the Keychain, for debugging.
     public static func resolve(env: [String: String] = ProcessInfo.processInfo.environment,
                                store: UserTokenStore = KeychainUserTokenStore()) throws -> String {
-        if let t = MelodiniqEnv.get("USER_TOKEN", env) { return t }
+        if let t = AIREnv.get("USER_TOKEN", env) { return t }
         if let t = try store.load(), !t.isEmpty { return t }
         throw MusicUserError.noUserToken
     }

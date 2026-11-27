@@ -1,6 +1,6 @@
 # Third-party notices
 
-Melodiniq bundles the following third-party component in its macOS app (`Contents/Resources/adapter`).
+Linked Gate AIR bundles the following third-party component in its macOS app (`Contents/Resources/adapter`).
 
 ## mediaremote-adapter
 

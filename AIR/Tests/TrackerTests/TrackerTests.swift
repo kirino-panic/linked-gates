@@ -368,7 +368,7 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(i["music_service"] as? String, "music.apple.com")
         XCTAssertEqual(i["apple_music_id"] as? String, "5793510379")
         XCTAssertEqual(i["origin_url"] as? String, "https://music.apple.com/song/5793510379")
-        XCTAssertEqual(i["submission_client"] as? String, "melodiniq")
+        XCTAssertEqual(i["submission_client"] as? String, "Linked Gate AIR")
     }
 
     func testOriginURLIsTheCatalogAlbumURLSoAlbumAndSongIDsAreBothPresent() {
@@ -399,24 +399,24 @@ final class PayloadTests: XCTestCase {
     func testIdentityKeysMarkEveryListenWithItsOriginAndHonesty() {
         let id = ListenIdentity(uuid: UUID(), originDevice: "dev-1", provenance: .live, timing: .exact)
         let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil, identity: id))
-        XCTAssertEqual(i["melodiniq_listen_id"] as? String, id.uuid.uuidString)
-        XCTAssertEqual(i["melodiniq_origin_device"] as? String, "dev-1")
-        XCTAssertEqual(i["melodiniq_provenance"] as? String, "live")
-        XCTAssertEqual(i["melodiniq_timing"] as? String, "exact")
-        XCTAssertNil(i["melodiniq_timing_method"])
+        XCTAssertEqual(i["linkedgate_air_listen_id"] as? String, id.uuid.uuidString)
+        XCTAssertEqual(i["linkedgate_air_origin_device"] as? String, "dev-1")
+        XCTAssertEqual(i["linkedgate_air_provenance"] as? String, "live")
+        XCTAssertEqual(i["linkedgate_air_timing"] as? String, "exact")
+        XCTAssertNil(i["linkedgate_air_timing_method"])
     }
 
     func testReconstructedListenIsMarkedAsAnEstimateWithItsMethod() {
         let id = ListenIdentity(uuid: UUID(), originDevice: "dev-1", provenance: .reconstructed, timing: .estimated, timingMethod: "play-count-diff")
         let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil, identity: id))
-        XCTAssertEqual(i["melodiniq_provenance"] as? String, "reconstructed")
-        XCTAssertEqual(i["melodiniq_timing"] as? String, "estimated")
-        XCTAssertEqual(i["melodiniq_timing_method"] as? String, "play-count-diff")
+        XCTAssertEqual(i["linkedgate_air_provenance"] as? String, "reconstructed")
+        XCTAssertEqual(i["linkedgate_air_timing"] as? String, "estimated")
+        XCTAssertEqual(i["linkedgate_air_timing_method"] as? String, "play-count-diff")
     }
 
-    func testPayloadWithoutIdentityCarriesNoMelodiniqKeys() {
+    func testPayloadWithoutIdentityCarriesNoAIRKeys() {
         let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil))
-        XCTAssertTrue(i.keys.filter { $0.hasPrefix("melodiniq_") }.isEmpty)
+        XCTAssertTrue(i.keys.filter { $0.hasPrefix("linkedgate_air_") }.isEmpty)
     }
 
     func testPlayingNowHasNoListenedAtAndLibraryTrackHasNoIDs() {

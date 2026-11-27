@@ -7,7 +7,7 @@ public enum ListenProvenance: String, Sendable, Equatable { case live, reconstru
 /// Whether `listened_at` is what happened or a deterministic estimate. An `estimated` time must never be shown or submitted as exact.
 public enum ListenTiming: String, Sendable, Equatable { case exact, estimated }
 
-/// Who a listen is and how far to trust its time. Travels to the server as `melodiniq_*` keys in `additional_info` on every listen,
+/// Who a listen is and how far to trust its time. Travels to the server as `linkedgate_air_*` keys in `additional_info` on every listen,
 /// because ListenBrainz has no edit endpoint: the marking can only be made at first submission.
 public struct ListenIdentity: Sendable, Equatable {
     public var uuid: UUID
@@ -37,7 +37,7 @@ public struct ReleaseIDs: Sendable, Equatable {
 
 /// Builds ListenBrainz submit-listens JSON bodies (dry-run only; nothing is sent).
 public enum ListenBrainzPayload {
-    public static let clientName = "melodiniq"
+    public static let clientName = "Linked Gate AIR"
     /// Keep in step with `MARKETING_VERSION` in App/project.yml; used by builds that have no version of their own (CLI, tests).
     public static let fallbackVersion = "0.1.0"
     public static let clientVersion = version(bundleID: Bundle.main.bundleIdentifier, info: Bundle.main.infoDictionary)
@@ -64,11 +64,11 @@ public enum ListenBrainzPayload {
         let artists = (release?.artistIDs ?? []).filter { !$0.isEmpty }
         if !artists.isEmpty { info["apple_music_artist_ids"] = artists }
         if let identity {
-            info["melodiniq_listen_id"] = identity.uuid.uuidString
-            info["melodiniq_origin_device"] = identity.originDevice
-            info["melodiniq_provenance"] = identity.provenance.rawValue
-            info["melodiniq_timing"] = identity.timing.rawValue
-            if let m = identity.timingMethod { info["melodiniq_timing_method"] = m }
+            info["linkedgate_air_listen_id"] = identity.uuid.uuidString
+            info["linkedgate_air_origin_device"] = identity.originDevice
+            info["linkedgate_air_provenance"] = identity.provenance.rawValue
+            info["linkedgate_air_timing"] = identity.timing.rawValue
+            if let m = identity.timingMethod { info["linkedgate_air_timing_method"] = m }
         }
         if let d = t.durationSeconds { info["duration_ms"] = Int((d * 1000).rounded()) }
         if let id = t.catalogID {
