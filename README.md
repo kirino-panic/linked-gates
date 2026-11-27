@@ -1,9 +1,7 @@
 # linked-gates
 
-| Folder | What |
-|---|---|
-| [`AIR/`](AIR/) | **Linked Gate AIR**: a macOS menu-bar app that scrobbles Apple Music to a ListenBrainz-compatible server with the exact catalog ID and ISRC on every listen. |
+A collection of tools that are designed to work in tandem with Younithm.
 
-Each folder is self-contained; start with its README.
+**AIR**: A ListenBrainz-compatible scrobbler for Apple Music on macOS.
 
 Licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
