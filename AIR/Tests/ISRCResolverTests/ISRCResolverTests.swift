@@ -136,6 +136,32 @@ final class ISRCResolverTests: XCTestCase {
         XCTAssertEqual(tr.requests.count, 1)
     }
 
+    func testSongCarriesItsCatalogURL() async throws {
+        let url = "https://music.apple.com/us/album/x/500?i=1"
+        let body = "{\"data\":[{\"id\":\"1\",\"attributes\":{\"isrc\":\"USRC17607839\",\"url\":\"\(url)\"}}]}"
+        let tr = StubTransport(); tr.responses = [(200, body, [:])]
+        let r = try make(tr)
+        let first = try await r.catalogSong("1")
+        let second = try await r.catalogSong("1")
+        XCTAssertEqual(first?.url, url)
+        XCTAssertEqual(second?.url, url)
+        XCTAssertEqual(tr.requests.count, 1)
+    }
+
+    func testRowCachedBeforeSongURLsExistedIsFetchedAgain() async throws {
+        let path = NSTemporaryDirectory() + "isrc-test-\(UUID().uuidString)/cache.sqlite"
+        defer { try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent) }
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "CREATE TABLE catalog_isrc (catalog_id TEXT PRIMARY KEY, isrc TEXT, fetched_at REAL NOT NULL, song_json TEXT); INSERT INTO catalog_isrc VALUES ('1', 'OLD', 1800000000, '{\"isrc\":\"OLD\",\"albumID\":\"500\",\"artistIDs\":[]}')", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let tr = StubTransport(); tr.responses = [(200, "{\"data\":[{\"attributes\":{\"isrc\":\"OLD\",\"url\":\"https://music.apple.com/us/album/x/500?i=1\"}}]}", [:])]
+        let song = try await make(tr, cache: path).catalogSong("1")
+        XCTAssertNotNil(song?.url)
+        XCTAssertEqual(tr.requests.count, 1)
+    }
+
     func testErrorsAreThrownAndNotCached() async throws {
         let tr = StubTransport()
         tr.responses = [(401, "", [:]), (429, "", ["Retry-After": "7"]), (503, "", [:]), (200, songJSON(isrc: "USRC17607839"), [:])]

@@ -201,6 +201,15 @@ final class ScrobblePipelineTests: XCTestCase {
         XCTAssertEqual(r.sub.info(0)["upc"] as? String, "0602400000001")
     }
 
+    func testSubmittedListenUsesTheCatalogSongURL() async throws {
+        let r = try Rig(songs: [song("i.1", "10", "Song", "ISRC10")])
+        let url = "https://music.apple.com/us/album/x/500?i=10"
+        r.isrc.details["10"] = CatalogSong(isrc: "ISRC10", url: url)
+        try await r.pipeline.enqueue(track: libTrack(), listenedAt: r.clock.t, played: 100)
+        _ = await r.pipeline.processDue()
+        XCTAssertEqual(r.sub.info(0)["origin_url"] as? String, url)
+    }
+
     func testFailedDetailLookupKeepsTheListenQueued() async throws {
         // The server has no edit endpoint, so a listen sent now would never get its UPC.
         let r = try Rig(songs: [song("i.1", "10", "Song", "ISRC10")]); r.isrc.detailsFailing = true

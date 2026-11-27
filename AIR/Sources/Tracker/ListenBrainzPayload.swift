@@ -26,16 +26,30 @@ public struct ReleaseIDs: Sendable, Equatable {
     public var albumID: String?
     public var upc: String?
     public var artistIDs: [String]
+    /// Apple's link to the song, in album form, which carries both the album and the song ID.
+    public var songURL: String?
 
-    public init(albumID: String? = nil, upc: String? = nil, artistIDs: [String] = []) {
-        self.albumID = albumID; self.upc = upc; self.artistIDs = artistIDs
+    public init(albumID: String? = nil, upc: String? = nil, artistIDs: [String] = [], songURL: String? = nil) {
+        self.albumID = albumID; self.upc = upc; self.artistIDs = artistIDs; self.songURL = songURL
     }
 }
 
 /// Builds ListenBrainz submit-listens JSON bodies (dry-run only; nothing is sent).
 public enum ListenBrainzPayload {
     public static let clientName = "melodiniq"
-    public static let clientVersion = "0.0.1-spike"
+    /// Keep in step with `MARKETING_VERSION` in App/project.yml; used by builds that have no version of their own (CLI, tests).
+    public static let fallbackVersion = "0.1.0"
+    public static let clientVersion = version(bundleID: Bundle.main.bundleIdentifier, info: Bundle.main.infoDictionary)
+
+    /// The running app's version. Apple's own host processes (the test runner) report Apple's version, so they get the fallback.
+    static func version(bundleID: String?, info: [String: Any]?) -> String {
+        guard let bundleID, !bundleID.hasPrefix("com.apple."),
+              let v = info?["CFBundleShortVersionString"] as? String, !v.isEmpty else { return fallbackVersion }
+        return v
+    }
+
+    /// A key with no value is left out; servers are not sent empty strings.
+    private static func filled(_ s: String?) -> String? { s.flatMap { $0.isEmpty ? nil : $0 } }
 
     static func trackMetadata(_ t: TrackInfo, isrc: String?, release: ReleaseIDs? = nil, identity: ListenIdentity? = nil) -> [String: Any] {
         var info: [String: Any] = [
@@ -43,10 +57,11 @@ public enum ListenBrainzPayload {
             "submission_client": clientName,
             "submission_client_version": clientVersion,
         ]
-        if let isrc { info["isrc"] = isrc }
-        if let upc = release?.upc { info["upc"] = upc }
-        if let album = release?.albumID { info["apple_music_album_id"] = album }
-        if let artists = release?.artistIDs, !artists.isEmpty { info["apple_music_artist_ids"] = artists }
+        if let isrc = filled(isrc) { info["isrc"] = isrc }
+        if let upc = filled(release?.upc) { info["upc"] = upc }
+        if let album = filled(release?.albumID) { info["apple_music_album_id"] = album }
+        let artists = (release?.artistIDs ?? []).filter { !$0.isEmpty }
+        if !artists.isEmpty { info["apple_music_artist_ids"] = artists }
         if let identity {
             info["melodiniq_listen_id"] = identity.uuid.uuidString
             info["melodiniq_origin_device"] = identity.originDevice
@@ -57,11 +72,12 @@ public enum ListenBrainzPayload {
         if let d = t.durationSeconds { info["duration_ms"] = Int((d * 1000).rounded()) }
         if let id = t.catalogID {
             info["apple_music_id"] = id
-            info["origin_url"] = "https://music.apple.com/song/\(id)"
+            // The catalog's own URL names the album and the song; the short form is for a song the catalog gave no link for.
+            info["origin_url"] = filled(release?.songURL) ?? "https://music.apple.com/song/\(id)"
         }
         var md: [String: Any] = ["track_name": t.title, "additional_info": info]
-        if let a = t.artist { md["artist_name"] = a }
-        if let r = t.album { md["release_name"] = r }
+        if let a = filled(t.artist) { md["artist_name"] = a }
+        if let r = filled(t.album) { md["release_name"] = r }
         return md
     }
 

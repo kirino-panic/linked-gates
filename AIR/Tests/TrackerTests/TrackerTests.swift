@@ -371,6 +371,31 @@ final class PayloadTests: XCTestCase {
         XCTAssertEqual(i["submission_client"] as? String, "melodiniq")
     }
 
+    func testOriginURLIsTheCatalogAlbumURLSoAlbumAndSongIDsAreBothPresent() {
+        let url = "https://music.apple.com/us/album/album-single/123?i=456"
+        let i = info(ListenBrainzPayload.single(track(catalog: "456"), listenedAt: at(0), isrc: nil, release: ReleaseIDs(songURL: url)))
+        XCTAssertEqual(i["origin_url"] as? String, url)
+    }
+
+    func testEmptyValuesAreLeftOutRatherThanSentAsEmptyStrings() {
+        var t = track(catalog: "456")
+        t.artist = ""; t.album = ""
+        let p = ListenBrainzPayload.single(t, listenedAt: at(0), isrc: "", release: ReleaseIDs(albumID: "", upc: "", artistIDs: [""], songURL: ""))
+        let md = (p["payload"] as! [[String: Any]])[0]["track_metadata"] as! [String: Any]
+        XCTAssertNil(md["artist_name"]); XCTAssertNil(md["release_name"])
+        let i = info(p)
+        for key in ["isrc", "upc", "apple_music_album_id", "apple_music_artist_ids"] { XCTAssertNil(i[key], key) }
+        XCTAssertEqual(i["origin_url"] as? String, "https://music.apple.com/song/456")
+    }
+
+    func testClientVersionIsTheAppsVersion() {
+        XCTAssertEqual(ListenBrainzPayload.version(bundleID: "x.app", info: ["CFBundleShortVersionString": "2.3.4"]), "2.3.4")
+        // Command-line tools and tests have no app version of their own.
+        XCTAssertEqual(ListenBrainzPayload.version(bundleID: nil, info: nil), ListenBrainzPayload.fallbackVersion)
+        XCTAssertEqual(ListenBrainzPayload.version(bundleID: "com.apple.dt.xctest.tool", info: ["CFBundleShortVersionString": "27.0"]),
+                       ListenBrainzPayload.fallbackVersion)
+    }
+
     func testIdentityKeysMarkEveryListenWithItsOriginAndHonesty() {
         let id = ListenIdentity(uuid: UUID(), originDevice: "dev-1", provenance: .live, timing: .exact)
         let i = info(ListenBrainzPayload.single(track(catalog: "1"), listenedAt: at(0), isrc: nil, identity: id))

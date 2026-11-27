@@ -399,7 +399,7 @@ public actor ScrobblePipeline {
 
     private func releaseIDs(_ catalogID: String?) async throws -> ReleaseIDs? {
         guard let catalogID, let song = try await resolver.catalogSong(catalogID) else { return nil }
-        return ReleaseIDs(albumID: song.albumID, upc: song.upc, artistIDs: song.artistIDs)
+        return ReleaseIDs(albumID: song.albumID, upc: song.upc, artistIDs: song.artistIDs, songURL: song.url)
     }
 
     /// Real-time and best effort: sends what is known now (an ISRC only if it resolves immediately). Never queued.

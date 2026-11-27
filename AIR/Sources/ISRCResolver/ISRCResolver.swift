@@ -29,13 +29,15 @@ public struct CatalogSong: Equatable, Codable, Sendable {
     public var albumID: String?
     public var upc: String?
     public var artistIDs: [String]
+    /// Apple's own link to the song, in album form (`/album/<name>/<albumid>?i=<songid>`).
+    public var url: String?
 
-    public init(isrc: String?, albumID: String? = nil, upc: String? = nil, artistIDs: [String] = []) {
-        self.isrc = isrc; self.albumID = albumID; self.upc = upc; self.artistIDs = artistIDs
+    public init(isrc: String?, albumID: String? = nil, upc: String? = nil, artistIDs: [String] = [], url: String? = nil) {
+        self.isrc = isrc; self.albumID = albumID; self.upc = upc; self.artistIDs = artistIDs; self.url = url
     }
 }
 
-/// Resolves Apple Music catalog song IDs to ISRCs (and album, UPC and artist IDs) via `GET /v1/catalog/{storefront}/songs/{id}`.
+/// Resolves Apple Music catalog song IDs to ISRCs (and the song URL, album, UPC and artist IDs) via `GET /v1/catalog/{storefront}/songs/{id}`.
 ///
 /// Caching: a found ISRC is cached permanently (the mapping is stable). "Not found / no ISRC" is cached
 /// for `negativeTTL` so a bad ID isn't re-fetched on every listen. Errors (auth, rate limit, network, 5xx) are never cached.
@@ -113,10 +115,12 @@ public actor ISRCResolver {
         }
         let albums = related("albums")
         let album = albums.count == 1 ? albums.first : nil
-        return CatalogSong(isrc: (first["attributes"] as? [String: Any])?["isrc"] as? String,
+        let attributes = first["attributes"] as? [String: Any]
+        return CatalogSong(isrc: attributes?["isrc"] as? String,
                            albumID: album?["id"] as? String,
                            upc: (album?["attributes"] as? [String: Any])?["upc"] as? String,
-                           artistIDs: related("artists").compactMap { $0["id"] as? String })
+                           artistIDs: related("artists").compactMap { $0["id"] as? String },
+                           url: attributes?["url"] as? String)
     }
 }
 
