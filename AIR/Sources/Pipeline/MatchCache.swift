@@ -35,7 +35,7 @@ public final class PipelineStore: @unchecked Sendable {
     let db: SQLiteDB
     public let matchCache: MatchCache
     /// Stable per-install identity, created on first use and kept in this database (so a fresh install is a new device). Not a secret and
-    /// not tied to hardware or the Apple ID; it only says which install produced a listen (docs/CROSS_DEVICE.md §1).
+    /// not tied to hardware or the Apple ID; it only says which install produced a listen.
     public let deviceID: String
 
     public init(path: String) throws {

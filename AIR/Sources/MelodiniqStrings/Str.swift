@@ -1,4 +1,3 @@
-// Typed keys for Localizable.strings. The .strings file holds the text; this enum holds the keys.
 // A test keeps the two in sync: add a case here when you add a key there.
 public enum Str: String, CaseIterable, Sendable {
     // Shared words
@@ -14,9 +13,6 @@ public enum Str: String, CaseIterable, Sendable {
     case listenStatusRetrying = "listen.status.retrying"
     case listenStatusFailed = "listen.status.failed"
     case listenStatusNotSubmitted = "listen.status.notSubmitted"
-    case listenStatusHeld = "listen.status.held"
-    case listenStatusAlreadyScrobbled = "listen.status.alreadyScrobbled"
-    case listenActionSendAnyway = "listen.action.sendAnyway"
     // Now-playing card. %1$@ is a time such as 1:52; %1$d is a number
     case nowplayingPaused = "nowplaying.paused"
     case nowplayingScrobbled = "nowplaying.scrobbled"
@@ -113,52 +109,8 @@ public enum Str: String, CaseIterable, Sendable {
     case sourceHelperMissing = "source.helperMissing"
     case sourceSelfTestFailed = "source.selfTestFailed"
     case sourceCannotRun = "source.cannotRun"
-    case sourceSystemPlayerDenied = "source.systemPlayerDenied"
-    case engineCatchUpFailed = "engine.catchUpFailed"
     // A time that is only an estimate (a reconstructed listen) must never read as exact. %1$@ is the time
     case listenTimeEstimated = "listen.time.estimated"
-    // iPhone tabs
-    case phoneTabNowPlaying = "phone.tab.nowPlaying"
-    case phoneTabHistory = "phone.tab.history"
-    case phoneTabSettings = "phone.tab.settings"
-    case phoneStatusUnavailable = "phone.status.unavailable"
-    case phoneSetupNeedsAppleMusic = "phone.setup.needsAppleMusic"
-    case phoneSetupNeedsServer = "phone.setup.needsServer"
-    case phoneOnboardingReady = "phone.onboarding.ready"
-    case phoneOnboardingNeedsAppleMusic = "phone.onboarding.needsAppleMusic"
-    case phoneHistorySeeAll = "phone.history.seeAll"
-    // Catch-up setting (iPhone)
-    case settingsCatchUpTitle = "settings.catchUp.title"
-    case settingsCatchUpDetail = "settings.catchUp.detail"
-    case settingsCatchUpFooter = "settings.catchUp.footer"
-    // Other-scrobblers check (iPhone, under catch-up). %1$@ is a ListenBrainz username
-    case settingsOtherScrobblersTitle = "settings.otherScrobblers.title"
-    case settingsOtherScrobblersDetail = "settings.otherScrobblers.detail"
-    case settingsOtherScrobblersAdvanced = "settings.otherScrobblers.advanced"
-    case settingsOtherScrobblersUsername = "settings.otherScrobblers.username"
-    case settingsOtherScrobblersUsernameDetail = "settings.otherScrobblers.usernameDetail"
-    case settingsOtherScrobblersWait = "settings.otherScrobblers.wait"
-    case settingsOtherScrobblersWaitMinutes = "settings.otherScrobblers.waitMinutes"
-    case settingsOtherScrobblersWaitDetail = "settings.otherScrobblers.waitDetail"
-    case appOtherScrobblersChecking = "app.otherScrobblers.checking"
-    case appOtherScrobblersNoUser = "app.otherScrobblers.noUser"
-    case appOtherScrobblersUnreadable = "app.otherScrobblers.unreadable"
-    case appOtherScrobblersNeedsAccount = "app.otherScrobblers.needsAccount"
     case sourceCouldNotStart = "source.couldNotStart"
     case sourceExited = "source.exited"
-    case phoneOnboardingServerBody = "phone.onboarding.serverBody"
-    case phoneSettingsConfigured = "phone.settings.configured"
-    case phoneSettingsNotConfigured = "phone.settings.notConfigured"
-    case phoneSettingsOn = "phone.settings.on"
-    case phoneSettingsOff = "phone.settings.off"
-    case phoneSettingsCatchUp = "phone.settings.catchUp"
-    case phoneSettingsDuplicateCheck = "phone.settings.duplicateCheck"
-    case phoneAppleDescription = "phone.apple.description"
-    case phoneAppleConnect = "phone.apple.connect"
-    case phoneAppleReconnect = "phone.apple.reconnect"
-    case phoneServerTokenStored = "phone.server.tokenStored"
-    case phoneServerReplaceToken = "phone.server.replaceToken"
-    case phoneServerTokenDetail = "phone.server.tokenDetail"
-    case phoneServerSaveToken = "phone.server.saveToken"
-    case phoneServerTestConnection = "phone.server.testConnection"
 }

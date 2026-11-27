@@ -1,11 +1,6 @@
 import SwiftUI
-#if canImport(AppKit)
 import AppKit
 typealias PlatformImage = NSImage
-#else
-import UIKit
-typealias PlatformImage = UIImage
-#endif
 import MelodiniqStrings
 import MelodiniqCore
 import Tracker
@@ -30,15 +25,9 @@ struct ArtworkView: View {
     var body: some View {
         if let image = Self.image(for: data) {
             let shape = RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
-            #if canImport(AppKit)
             Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                 .frame(width: size, height: size).clipShape(shape)
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)).accessibilityHidden(true)
-            #else
-            Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                .frame(width: size, height: size).clipShape(shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)).accessibilityHidden(true)
-            #endif
         } else {
             ArtworkPlaceholder(size: size)
         }
@@ -83,11 +72,7 @@ struct NowPlayingCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var layout: AnyLayout {
-        #if os(iOS)
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        #else
         AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        #endif
     }
 
     private var reached: Bool { now.thresholdSeconds.map { now.playedSeconds >= $0 } ?? false }
@@ -119,11 +104,7 @@ struct NowPlayingCard: View {
                 }
             }
         }
-        #if os(iOS)
-        .padding(16)
-        #else
         .padding(14)
-        #endif
         .accessibilityElement(children: .combine)
     }
 
@@ -147,11 +128,7 @@ struct NowPlayingCard: View {
 extension View {
     /// Phone titles can wrap; the menu-bar popover stays compact.
     func trackLineLimit() -> some View {
-        #if os(iOS)
-        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-        #else
         lineLimit(1)
-        #endif
     }
 }
 
@@ -166,10 +143,6 @@ struct EmptyNowPlaying: View {
             }
             Spacer(minLength: 0)
         }
-        #if os(iOS)
-        .padding(16)
-        #else
         .padding(14)
-        #endif
     }
 }

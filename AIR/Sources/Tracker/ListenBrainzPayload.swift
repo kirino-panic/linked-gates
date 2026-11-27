@@ -1,6 +1,7 @@
 import Foundation
 
-/// How a listen came to exist (docs/CROSS_DEVICE.md §1). The tracker only ever produces `live`; `reconstructed` is for catch-up.
+/// How a listen came to exist. The tracker only ever produces `live`; `reconstructed` is reserved for listens rebuilt after the fact
+/// (the shelved iPhone catch-up, see the `ios-shelved` branch) and must never be presented as exact.
 public enum ListenProvenance: String, Sendable, Equatable { case live, reconstructed }
 
 /// Whether `listened_at` is what happened or a deterministic estimate. An `estimated` time must never be shown or submitted as exact.

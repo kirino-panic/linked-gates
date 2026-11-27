@@ -16,7 +16,7 @@ private enum MusicAuthorizationStatusDescription {
     static var current: String { NativeAppleMusic.statusDescription }
 }
 
-/// The Mac shell: everything portable lives in `AppCore` (shared with the iPhone app); this adds what only the Mac has, namely the onboarding
+/// The Mac shell: everything portable lives in `AppCore`; this adds what only the Mac has, namely the onboarding
 /// window, launch at login, the menu-bar icon state and the developer probes.
 @MainActor @Observable
 final class AppController: AccountsActions {
@@ -198,5 +198,4 @@ final class AppController: AccountsActions {
     func connectAppleMusic() async -> String? { await core.connectAppleMusic(beforeSheet: { [weak self] in self?.bringToFront() }) }
     func saveListenBrainzToken(_ token: String) async -> ServerCheck { await core.saveListenBrainzToken(token) }
     func testServer() async -> ServerCheck { await core.testServer() }
-    func testOtherScrobblers() async -> ServerCheck { await core.testOtherScrobblers() }
 }

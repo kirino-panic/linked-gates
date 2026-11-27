@@ -607,7 +607,7 @@ final class ListenBrainzReaderTests: XCTestCase {
 }
 
 
-// MARK: listen identity (docs/CROSS_DEVICE.md §1)
+// MARK: listen identity
 
 private func tempDB() -> String { NSTemporaryDirectory() + "pipeline-\(UUID().uuidString)/q.sqlite" }
 

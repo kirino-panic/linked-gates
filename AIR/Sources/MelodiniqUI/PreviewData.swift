@@ -45,5 +45,4 @@ public final class MockAccounts: AccountsActions {
     public func connectAppleMusic() async -> String? { setup.signedInToAppleMusic = true; return nil }
     public func saveListenBrainzToken(_ token: String) async -> ServerCheck { setup.hasServerConfig = true; return ServerCheck(Str.appServerConnectedAs.with("alice"), ok: true) }
     public func testServer() async -> ServerCheck { ServerCheck(Str.appServerConnectedAs.with("alice"), ok: true) }
-    public func testOtherScrobblers() async -> ServerCheck { ServerCheck(Str.appOtherScrobblersChecking.with("alice"), ok: true) }
 }

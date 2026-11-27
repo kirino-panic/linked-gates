@@ -15,27 +15,6 @@ public struct OnboardingView: View {
     private let stepCount = 4
 
     public var body: some View {
-        #if os(iOS)
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 28) {
-                    introduction
-                    if step == 1 {
-                        GroupBox { PhoneAppleMusicSetup(accounts: accounts, showsExplanation: false) }
-                    }
-                    if step == 2 {
-                        GroupBox { PhoneServerEditor(settings: settings, accounts: accounts) }
-                    }
-                    phoneActions
-                }
-                .frame(maxWidth: 440)
-                .padding(24)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: geometry.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        #else
         VStack(spacing: 0) {
             introduction
 
@@ -60,22 +39,8 @@ public struct OnboardingView: View {
             .padding(14)
         }
         .frame(width: 520, height: 520)
-        #endif
     }
 
-    #if os(iOS)
-    private var phoneActions: some View {
-        VStack(spacing: 16) {
-            Button(action: advance) { Text(primaryTitle).frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-            HStack {
-                if step > 0 { Button(Str.commonBack.text) { step -= 1 }.frame(minHeight: 44) }
-                Spacer()
-                dots
-            }
-        }
-    }
-    #endif
 
     private var introduction: some View {
         VStack(spacing: 14) {
@@ -86,9 +51,7 @@ public struct OnboardingView: View {
             Text(blurb).font(.callout).foregroundStyle(UIStyle.secondaryText).multilineTextAlignment(.center)
                 .frame(maxWidth: 380).fixedSize(horizontal: false, vertical: true)
         }
-        #if os(macOS)
         .padding(.horizontal, 30).padding(.top, 26)
-        #endif
     }
 
 
@@ -105,9 +68,8 @@ public struct OnboardingView: View {
         if step == stepCount - 1 { settings.finishedOnboarding = true; onFinish() } else { step += 1 }
     }
 
-    static func completionBody(isPhone: Bool, canRun: Bool) -> Str {
-        if isPhone { return canRun ? .phoneOnboardingReady : .phoneOnboardingNeedsAppleMusic }
-        return canRun ? .onboardingStep3BodyReady : .onboardingStep3BodyNeedsAppleMusic
+    static func completionBody(canRun: Bool) -> Str {
+        canRun ? .onboardingStep3BodyReady : .onboardingStep3BodyNeedsAppleMusic
     }
 
     private var blurb: String {
@@ -115,17 +77,9 @@ public struct OnboardingView: View {
         case 0: Str.onboardingStep0Body.text
         case 1: Str.onboardingStep1Body.text
         case 2:
-            #if os(iOS)
-            Str.phoneOnboardingServerBody.text
-            #else
             Str.onboardingStep2Body.text
-            #endif
         default:
-            #if os(iOS)
-            Self.completionBody(isPhone: true, canRun: accounts.setup.canRun).text
-            #else
-            Self.completionBody(isPhone: false, canRun: accounts.setup.canRun).text
-            #endif
+            Self.completionBody(canRun: accounts.setup.canRun).text
         }
     }
 }

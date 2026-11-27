@@ -15,7 +15,6 @@ let package = Package(
         .library(name: "MelodiniqCore", targets: ["MelodiniqCore"]),
         .library(name: "MelodiniqUI", targets: ["MelodiniqUI"]),
         .library(name: "AdapterSource", targets: ["AdapterSource"]),
-        .library(name: "SystemPlayerSource", targets: ["SystemPlayerSource"]),
     ],
     targets: [
         .target(name: "MusicKitBridge", dependencies: ["ISRCResolver"], path: "Sources/MusicKitBridge"),
@@ -25,8 +24,6 @@ let package = Package(
         .target(name: "MelodiniqUI", dependencies: ["MelodiniqCore", "MelodiniqStrings", "Tracker", "Pipeline"], path: "Sources/MelodiniqUI"),
         .executableTarget(name: "ui-preview", dependencies: ["MelodiniqUI", "MelodiniqCore", "Tracker", "Pipeline"], path: "Sources/ui-preview"),
         .target(name: "AdapterSource", dependencies: ["Tracker", "MelodiniqCore", "MelodiniqStrings"], path: "Sources/AdapterSource"),
-        // iOS only (MediaPlayer); compiles to nothing on macOS so `swift build` stays green.
-        .target(name: "SystemPlayerSource", dependencies: ["Tracker", "MelodiniqCore", "MelodiniqStrings", "Pipeline"], path: "Sources/SystemPlayerSource"),
         .testTarget(name: "MelodiniqUITests", dependencies: ["MelodiniqUI", "Tracker", "Pipeline"], path: "Tests/MelodiniqUITests"),
         .testTarget(name: "MelodiniqCoreTests", dependencies: ["MelodiniqCore", "AdapterSource", "Tracker", "Pipeline", "ISRCResolver", "MusicUser"], path: "Tests/MelodiniqCoreTests"),
         .executableTarget(name: "spike-logger", path: "Sources/spike-logger"),

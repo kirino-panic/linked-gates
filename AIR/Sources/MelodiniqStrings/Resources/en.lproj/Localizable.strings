@@ -23,9 +23,6 @@
 "listen.status.retrying" = "Will retry";
 "listen.status.failed" = "Failed";
 "listen.status.notSubmitted" = "Not submitted";
-"listen.status.held" = "Waiting for you";
-"listen.status.alreadyScrobbled" = "Already scrobbled";
-"listen.action.sendAnyway" = "Send Anyway";
 
 /* ---- Now-playing card. %1$@ is a time such as 1:52; %1$d is a number ---- */
 "nowplaying.paused" = "Paused";
@@ -131,55 +128,8 @@
 "source.selfTestFailed" = "The playback helper’s self-test failed (exit %1$d). macOS may have blocked it.";
 "source.cannotRun" = "Can’t run %1$@";
 "source.couldNotStart" = "Couldn’t start the playback helper: %1$@";
-"source.systemPlayerDenied" = "Melodiniq can’t see what’s playing. Allow access to Media & Apple Music in Settings.";
-"engine.catchUpFailed" = "Couldn’t recover missed plays: %1$@";
 "source.exited" = "The playback helper stopped (status %1$d). Restarting…";
 
-/* ---- Estimated times, iPhone ---- */
+/* ---- Estimated times ---- */
 "listen.time.estimated" = "About %1$@";
-"phone.tab.nowPlaying" = "Now Playing";
-"phone.tab.history" = "History";
-"phone.tab.settings" = "Settings";
-"phone.status.unavailable" = "Media & Apple Music access is off";
-"phone.setup.needsAppleMusic" = "Connect Apple Music in Settings to start.";
-"phone.setup.needsServer" = "Add a server in Settings to send queued scrobbles.";
-"settings.catchUp.title" = "Catch up on missed plays";
-"settings.catchUp.detail" = "Recover library plays from play counts. Recovered listens are marked with estimated times.";
-"settings.catchUp.footer" = "Live tracking works while Melodiniq is onscreen. Catch-up covers library songs only. Enable catch-up on just one device to avoid duplicates.";
 
-/* ---- Other scrobblers (iPhone, under catch-up). %1$@ is a ListenBrainz username, %1$d a number of minutes ---- */
-"settings.otherScrobblers.title" = "Check for other scrobbles";
-"settings.otherScrobblers.detail" = "Check ListenBrainz before sending recovered plays. Unchecked plays wait for your review.";
-"settings.otherScrobblers.advanced" = "Advanced";
-"settings.otherScrobblers.username" = "ListenBrainz username";
-"settings.otherScrobblers.usernameDetail" = "Leave blank to use your server’s account. If it forwards listens to ListenBrainz, enter your ListenBrainz username.";
-"settings.otherScrobblers.wait" = "Wait before checking";
-"settings.otherScrobblers.waitMinutes" = "%1$d min";
-"settings.otherScrobblers.waitDetail" = "Give other apps time to send their scrobbles before checking.";
-"app.otherScrobblers.checking" = "Checking listens for %1$@";
-"app.otherScrobblers.noUser" = "Enter your ListenBrainz username under Advanced to check for other scrobbles.";
-"app.otherScrobblers.unreadable" = "Can’t read the listens of %1$@ from this server. Enter your ListenBrainz username under Advanced.";
-"app.otherScrobblers.needsAccount" = "Add a server, or enter your ListenBrainz username under Advanced.";
-
-/* Platform-specific onboarding and navigation */
-"phone.onboarding.ready" = "You’re all set. Enjoy your music.";
-"phone.onboarding.needsAppleMusic" = "You can finish connecting Apple Music in Settings whenever you’re ready.";
-"phone.history.seeAll" = "See All";
-
-/* iPhone settings hierarchy */
-"phone.settings.configured" = "Configured";
-"phone.settings.notConfigured" = "Not configured";
-"phone.settings.on" = "On";
-"phone.settings.off" = "Off";
-"phone.settings.catchUp" = "Catch-up";
-"phone.settings.duplicateCheck" = "Duplicate Check";
-"phone.apple.description" = "Identify songs in your Apple Music library. Your library stays unchanged.";
-"phone.apple.connect" = "Connect Apple Music";
-"phone.apple.reconnect" = "Reconnect Apple Music";
-"phone.server.tokenStored" = "Token saved";
-"phone.server.replaceToken" = "Paste a replacement token";
-"phone.server.tokenDetail" = "Your token is stored securely in Keychain.";
-"phone.server.saveToken" = "Save Token";
-"phone.server.testConnection" = "Test Connection";
-
-"phone.onboarding.serverBody" = "Add your server and save its user token. You can also do this later in Settings.";

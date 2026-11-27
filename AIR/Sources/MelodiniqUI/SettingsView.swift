@@ -37,11 +37,9 @@ extension View {
     }
 }
 
-/// What gets scrobbled. Catch-up is shown only where it exists (the iPhone).
+/// What gets scrobbled.
 struct ScrobblingSection: View {
     @Bindable var settings: AppSettings
-    let showsCatchUp: Bool
-    var accounts: (any AccountsActions)?
 
     var body: some View {
         Section {
@@ -51,71 +49,8 @@ struct ScrobblingSection: View {
                     Text(Str.settingsUnmatchedDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
                 }
             }
-            if showsCatchUp {
-                Toggle(isOn: $settings.catchUpEnabled) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Str.settingsCatchUpTitle.text)
-                        Text(Str.settingsCatchUpDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
-                    }
-                }
-                // Only catch-up listens are checked, so the option exists only while catch-up is on.
-                if settings.catchUpEnabled {
-                    Toggle(isOn: $settings.checkOtherScrobblers) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Str.settingsOtherScrobblersTitle.text)
-                            Text(Str.settingsOtherScrobblersDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
-                        }
-                    }
-                    if settings.checkOtherScrobblers {
-                        if let accounts { OtherScrobblersStatus(settings: settings, accounts: accounts) }
-                        DisclosureGroup(Str.settingsOtherScrobblersAdvanced.text) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                TextField(Str.settingsOtherScrobblersUsername.text, text: $settings.otherScrobblersUser)
-                                    .autocorrectionDisabled()
-                                    #if os(iOS)
-                                    .textInputAutocapitalization(.never)
-                                    #endif
-                                Text(Str.settingsOtherScrobblersUsernameDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
-                                Picker(Str.settingsOtherScrobblersWait.text, selection: $settings.otherScrobblersWaitMinutes) {
-                                    ForEach(AppSettings.otherScrobblersWaitChoices, id: \.self) { Text(Str.settingsOtherScrobblersWaitMinutes.with($0)).tag($0) }
-                                }
-                                .padding(.top, 6)
-                                Text(Str.settingsOtherScrobblersWaitDetail.text).font(.caption).foregroundStyle(UIStyle.secondaryText)
-                            }
-                        }
-                    }
-                }
-            }
         } header: {
             Text(Str.settingsSectionScrobbling.text)
-        } footer: {
-            if showsCatchUp { Text(Str.settingsCatchUpFooter.text).font(.caption).foregroundStyle(UIStyle.secondaryText) }
-        }
-    }
-}
-
-/// Whose listens the check reads, or why it can't. Re-run when the server or the typed username changes (after a pause, not per keystroke).
-struct OtherScrobblersStatus: View {
-    let settings: AppSettings
-    let accounts: any AccountsActions
-    var font: Font = .caption
-    @State private var result: ServerCheck?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if let result {
-                Image(systemName: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(result.ok ? .green : .orange)
-                Text(result.message).font(font).foregroundStyle(UIStyle.secondaryText)
-            } else {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .task(id: "\(settings.listenBrainzURL)|\(settings.otherScrobblersUser)") {
-            result = nil
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            guard !Task.isCancelled else { return }
-            let r = await accounts.testOtherScrobblers()
-            if !Task.isCancelled { result = r }
         }
     }
 }
@@ -126,7 +61,7 @@ struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            ScrobblingSection(settings: settings, showsCatchUp: false)
+            ScrobblingSection(settings: settings)
 
             Section {
                 Toggle(Str.settingsLoginTitle.text, isOn: Binding(get: { accounts.launchAtLogin }, set: { accounts.launchAtLogin = $0 }))            } header: { Text(Str.settingsSectionSystem.text) }

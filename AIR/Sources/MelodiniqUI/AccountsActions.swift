@@ -11,6 +11,4 @@ public protocol AccountsActions: AnyObject {
     func saveListenBrainzToken(_ token: String) async -> ServerCheck
     /// A human-readable result, e.g. "Connected as alice" or "The server rejected the token".
     func testServer() async -> ServerCheck
-    /// Whether the other-scrobblers check can read the account, e.g. "Checking against alice".
-    func testOtherScrobblers() async -> ServerCheck
 }

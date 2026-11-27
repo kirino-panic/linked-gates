@@ -27,12 +27,7 @@ struct SourceStatusHeader: View {
         case .running: Str.popoverStatusWaiting.text
         case .starting: Str.popoverStatusStarting.text
         case .restarting: Str.popoverStatusRestarting.text
-        // The iPhone has no Music.app to connect to; its reason (player access) is in the detail line.
-        #if os(iOS)
-        case .unavailable: Str.phoneStatusUnavailable.text
-        #else
         case .unavailable: Str.popoverStatusUnavailable.text
-        #endif
         }
     }
     private var detail: String? {
@@ -58,12 +53,8 @@ struct SourceStatusHeader: View {
                     Text(text).font(.subheadline.weight(.semibold))
                 }
             }
-            // Badges alone start at the leading edge on iPhone; the Mac popover aligns them right.
-            #if os(iOS)
-            if horizontal && !statusIsQuiet { Spacer() }
-            #else
+            // The popover aligns the badges right.
             if horizontal { Spacer() }
-            #endif
             if counts.failed > 0 { Badge(text: Str.popoverBadgeFailed.with(counts.failed), tint: .red) }
             if counts.pending > 0 { Badge(text: Str.popoverBadgeQueued.with(counts.pending), tint: .orange) }
         }
@@ -91,11 +82,7 @@ struct RecentRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var layout: AnyLayout {
-        #if os(iOS)
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-        #else
         AnyLayout(HStackLayout(spacing: 10))
-        #endif
     }
 
     var body: some View {
@@ -104,45 +91,28 @@ struct RecentRow: View {
             HStack(alignment: .top, spacing: 10) {
                 StatusIcon(status: status)
                 VStack(alignment: .leading, spacing: 2) {
-                    #if os(iOS)
-                    Text(record.track.title).font(.body).trackLineLimit()
-                    Text(record.track.artist ?? "").font(.subheadline).foregroundStyle(UIStyle.secondaryText).trackLineLimit()
-                    #else
                     Text(record.track.title).font(.callout).lineLimit(1)
                     Text(record.track.artist ?? "").font(.caption).foregroundStyle(UIStyle.secondaryText).lineLimit(1)
-                    #endif
                 }
             }
             Spacer(minLength: 0)
             // Bordered, so the action doesn't read as one more timestamp; secondary text, as tertiary was under 2:1 in light mode.
             if status == .failed, let onRetry {
                 Button(action: onRetry) { Text(Str.commonRetry.text).rowActionSize() }.buttonStyle(.bordered)
-            } else if status == .held, let onRetry {
-                Button(action: onRetry) { Text(Str.listenActionSendAnyway.text).rowActionSize() }.buttonStyle(.bordered)
             } else {
                 Text(Format.when(record)).font(.caption).foregroundStyle(UIStyle.secondaryText)
             }
         }
-        #if os(iOS)
-        .padding(.horizontal, 16).padding(.vertical, 8)   // touch: rows and their buttons near the 44 pt target (HIG: layout, iOS)
-        #else
         .padding(.horizontal, 14).padding(.vertical, 5)
-        #endif
         .contentShape(Rectangle())
-        #if os(macOS)
         .help(record.outcome ?? status.label)
-        #endif
     }
 }
 
 extension View {
-    /// Small next to a pointer, full size under a finger (the small one is well under the 44 pt touch target).
+    /// Row actions use caption size next to a pointer.
     func rowActionSize() -> some View {
-        #if os(iOS)
-        frame(minWidth: 44, minHeight: 44)
-        #else
         font(.caption)
-        #endif
     }
 }
 

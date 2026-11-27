@@ -91,7 +91,7 @@ public struct ListenBrainzSubmitter: Submitter {
     public static let keychainService = "com.melodiniq.listenbrainz"
 }
 
-// MARK: reading listens back (collision checks, catch-up de-duplication, diagnostics)
+// MARK: reading listens back (diagnostics)
 
 /// A listen as the server returns it. `additionalInfo` keeps scalar values only (strings, numbers, bools), stringified: enough to
 /// read our own keys (`isrc`, `apple_music_id`, `melodiniq_*`) back without carrying arbitrary JSON around.

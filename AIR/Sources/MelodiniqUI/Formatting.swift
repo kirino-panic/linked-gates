@@ -38,17 +38,12 @@ enum Format {
 /// How a queue row is shown. The pipeline's states are an implementation detail; the UI speaks in these.
 enum ListenStatus {
     case submitted, submittedWithoutISRC, waiting, retrying, failed, notSubmitted
-    /// A caught-up play that couldn't be checked against other scrobblers: the user decides ("Send anyway").
-    case held
-    /// A caught-up play another scrobbler had already sent.
-    case alreadyScrobbled
 
     init(_ r: ListenRecord) {
         switch r.state {
         case "done": self = (r.outcome ?? "").contains("unmatched") ? .submittedWithoutISRC : .submitted
         case "failed": self = .failed
-        case "skipped": self = (r.outcome ?? "").hasPrefix("covered:") ? .alreadyScrobbled : .notSubmitted
-        case "held": self = .held
+        case "skipped": self = .notSubmitted
         default: self = (r.outcome ?? "").hasPrefix("retry") ? .retrying : .waiting
         }
     }
@@ -61,8 +56,6 @@ enum ListenStatus {
         case .retrying: "arrow.triangle.2.circlepath"
         case .failed: "exclamationmark.triangle.fill"
         case .notSubmitted: "minus.circle"
-        case .held: "hand.raised"
-        case .alreadyScrobbled: "checkmark.circle.badge.questionmark"
         }
     }
 
@@ -70,8 +63,7 @@ enum ListenStatus {
         switch self {
         case .submitted: .green
         case .submittedWithoutISRC: .secondary
-        case .waiting, .retrying, .held: .orange
-        case .alreadyScrobbled: .secondary
+        case .waiting, .retrying: .orange
         case .failed: .red
         case .notSubmitted: .secondary
         }
@@ -85,8 +77,6 @@ enum ListenStatus {
         case .retrying: Str.listenStatusRetrying.text
         case .failed: Str.listenStatusFailed.text
         case .notSubmitted: Str.listenStatusNotSubmitted.text
-        case .held: Str.listenStatusHeld.text
-        case .alreadyScrobbled: Str.listenStatusAlreadyScrobbled.text
         }
     }
 }
@@ -99,11 +89,7 @@ struct StatusIcon: View {
         Image(systemName: status.symbol)
             .foregroundStyle(status.tint)
             .imageScale(.medium)
-            #if os(iOS)
-            .frame(width: iconWidth)
-            #else
             .frame(width: 18)
-            #endif
             .accessibilityLabel(status.label)
             .help(status.label)
     }
