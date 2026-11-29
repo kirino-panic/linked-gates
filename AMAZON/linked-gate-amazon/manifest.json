@@ -1,0 +1,27 @@
+{
+  "id": "linked-gate-amazon",
+  "name": "Linked Gate AMAZON",
+  "version": "1.0.0",
+  "kind": "app",
+  "author": "kirino-panic",
+  "description": "Scrobbles Apple Music to ListenBrainz or a compatible server, including now playing, Apple catalog metadata, repeat-safe tracking and an offline queue.",
+  "homepage": "https://github.com/kirino-panic/linked-gates/tree/main/AMAZON",
+  "license": "AGPL-3.0-only",
+  "tags": [
+    "listenbrainz",
+    "scrobble"
+  ],
+  "kitApi": "1.0",
+  "main": "main.js",
+  "processes": [
+    "ui"
+  ],
+  "permissions": [
+    "player.read",
+    "storage",
+    "ui.sidebar",
+    "ui.page",
+    "network:music.apple.com",
+    "network:amp-api.music.apple.com"
+  ]
+}
